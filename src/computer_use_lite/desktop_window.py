@@ -140,6 +140,11 @@ def ensure_win32_bindings(sendinput_struct=None):
             u32.MapVirtualKeyW.restype = wintypes.UINT
             u32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
             u32.GetWindow.restype = wintypes.HWND
+            try:
+                u32.AllowSetForegroundWindow.argtypes = [wintypes.DWORD]
+                u32.AllowSetForegroundWindow.restype = wintypes.BOOL
+            except Exception:
+                pass
             _BOUND = True
         if sendinput_struct is not None and not getattr(u32.SendInput, "_cul_bound", False):
             u32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(sendinput_struct), ctypes.c_int]
@@ -166,7 +171,7 @@ def _window_class(hwnd):
 
 
 def _activate_with_thread_attach(hwnd):
-    """Best-effort SetForegroundWindow handoff when background MCP hits Foreground Lock."""
+    """Best-effort SetForegroundWindow handoff preferring AllowSetForegroundWindow over AttachThreadInput."""
     u32 = _get_u32()
     k32 = _get_k32()
     hw = wintypes.HWND(int(hwnd))
@@ -174,10 +179,21 @@ def _activate_with_thread_attach(hwnd):
         return True
     if not u32.IsWindow(hw):
         return False
+    tgt_pid = wintypes.DWORD()
+    tgt_tid = u32.GetWindowThreadProcessId(hw, ctypes.byref(tgt_pid))
+    try:
+        if hasattr(u32, "AllowSetForegroundWindow"):
+            u32.AllowSetForegroundWindow(int(tgt_pid.value) or 0xFFFFFFFF)
+    except Exception:
+        pass
+    u32.BringWindowToTop(hw)
+    if u32.SetForegroundWindow(hw):
+        return True
+    if os.environ.get("CUL_ALLOW_ATTACH_THREAD_INPUT", "").strip().lower() not in ("1", "true", "yes", "on"):
+        return int(u32.GetForegroundWindow() or 0) == int(hwnd)
     fg = u32.GetForegroundWindow()
     cur_tid = k32.GetCurrentThreadId()
     fg_tid = u32.GetWindowThreadProcessId(wintypes.HWND(fg), None) if fg else 0
-    tgt_tid = u32.GetWindowThreadProcessId(hw, None)
     attached_fg = bool(fg_tid and fg_tid != cur_tid and u32.AttachThreadInput(cur_tid, fg_tid, True))
     attached_tgt = bool(tgt_tid and tgt_tid not in (cur_tid, fg_tid) and u32.AttachThreadInput(cur_tid, tgt_tid, True))
     try:
@@ -189,6 +205,102 @@ def _activate_with_thread_attach(hwnd):
         if attached_fg:
             u32.AttachThreadInput(cur_tid, fg_tid, False)
     return int(u32.GetForegroundWindow() or 0) == int(hwnd)
+
+
+def _process_integrity_rid(pid: int) -> int | None:
+    """Return Windows TokenIntegrityLevel RID for pid (e.g. 0x2000 Medium, 0x3000 High), or None."""
+    if sys.platform != "win32" or not pid:
+        return None
+    try:
+        k32 = _get_k32()
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        k32.CloseHandle.restype = wintypes.BOOL
+        adv = ctypes.WinDLL("advapi32", use_last_error=True)
+        adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+        adv.OpenProcessToken.restype = wintypes.BOOL
+        adv.GetTokenInformation.argtypes = [
+            wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)
+        ]
+        adv.GetTokenInformation.restype = wintypes.BOOL
+        adv.GetSidSubAuthorityCount.argtypes = [ctypes.c_void_p]
+        adv.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
+        adv.GetSidSubAuthority.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+        adv.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
+
+        h_proc = k32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h_proc:
+            err = ctypes.get_last_error()
+            return 0x4000 if err == 5 else None
+        try:
+            h_tok = wintypes.HANDLE()
+            if not adv.OpenProcessToken(h_proc, 0x0008, ctypes.byref(h_tok)):  # TOKEN_QUERY
+                err = ctypes.get_last_error()
+                return 0x4000 if err == 5 else None
+            try:
+                needed = wintypes.DWORD(0)
+                adv.GetTokenInformation(h_tok, 25, None, 0, ctypes.byref(needed))  # TokenIntegrityLevel
+                if not needed.value:
+                    return None
+                buf = ctypes.create_string_buffer(needed.value)
+                if not adv.GetTokenInformation(h_tok, 25, buf, needed.value, ctypes.byref(needed)):
+                    return None
+                sid_ptr = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p)).contents.value
+                if not sid_ptr:
+                    return None
+                cnt_ptr = adv.GetSidSubAuthorityCount(ctypes.c_void_p(sid_ptr))
+                if not cnt_ptr:
+                    return None
+                cnt = int(cnt_ptr[0])
+                if cnt <= 0:
+                    return None
+                rid_ptr = adv.GetSidSubAuthority(ctypes.c_void_p(sid_ptr), cnt - 1)
+                if not rid_ptr:
+                    return None
+                return int(rid_ptr[0])
+            finally:
+                k32.CloseHandle(h_tok)
+        finally:
+            k32.CloseHandle(h_proc)
+    except Exception:
+        return None
+
+
+def check_window_attach_preflight(hwnd: int) -> dict:
+    """Verify UIPI elevation compatibility, UWP ApplicationFrameHost inner window, and cloaked state."""
+    if sys.platform != "win32" or not hwnd:
+        return {"cloaked": False, "uwp_core_hwnd": 0, "elevated_target": False, "warnings": []}
+    u32 = _get_u32()
+    val = int(hwnd)
+    warnings_out: list[str] = []
+    cloaked = platform_win32.is_window_cloaked(val)
+    if cloaked:
+        warnings_out.append("Window is DWM-cloaked (on another virtual desktop or suspended UWP frame).")
+
+    uwp_core = 0
+    if _window_class(val) == "ApplicationFrameWindow":
+        core = u32.FindWindowExW(wintypes.HWND(val), None, "Windows.UI.Core.CoreWindow", None)
+        if core:
+            uwp_core = int(core)
+        else:
+            warnings_out.append("ApplicationFrameWindow has no active CoreWindow child; UWP app may be minimized.")
+
+    tgt_pid = wintypes.DWORD()
+    u32.GetWindowThreadProcessId(wintypes.HWND(val), ctypes.byref(tgt_pid))
+    self_rid = _process_integrity_rid(os.getpid())
+    tgt_rid = _process_integrity_rid(int(tgt_pid.value or 0))
+    if self_rid is not None and tgt_rid is not None and tgt_rid > self_rid:
+        raise PermissionError(
+            f"UIPI elevation block: target hwnd={val} (pid={tgt_pid.value}, integrity=0x{tgt_rid:x}) "
+            f"exceeds agent integrity (0x{self_rid:x}); cannot inject Win32 SendInput."
+        )
+    return {
+        "cloaked": cloaked,
+        "uwp_core_hwnd": uwp_core,
+        "elevated_target": False,
+        "warnings": warnings_out,
+    }
 
 
 def bring_window_to_front(hwnd, *, activate=False):

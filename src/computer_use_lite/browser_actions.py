@@ -360,8 +360,9 @@ def drag_viewport_coordinate(session, x1, y1, x2, y2, button="left", steps=16, d
 
 
 def type_text_focused(session, text, press_enter=False, max_length=1000, input_mode="unicode") -> dict:
+    eff_max = 10000 if input_mode == "clipboard" and max_length == 1000 else max_length
     normalized = validate_type_text_args(
-        text, press_enter=press_enter, max_length=max_length, input_mode=input_mode
+        text, press_enter=press_enter, max_length=eff_max, input_mode=input_mode
     )
     with takeover_action_scope(getattr(session, "_takeover_guard", None)):
         lines = normalized.split("\n")

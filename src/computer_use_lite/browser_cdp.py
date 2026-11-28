@@ -34,6 +34,8 @@ from .browser_adapter import (
     _free_port,
     _page_ws_url_from_target,
     _resolve_direct_ws,
+    format_cdp_connect_error,
+    resolve_cdp_pipe_enabled,
     websockets,
 )
 from .browser_dom import (
@@ -74,11 +76,17 @@ class BrowserSession:
         cursor_glide_ms=None,
         url_validator=None,
         takeover_glow=None,
+        user_data_dir=None,
+        cdp_pipe=None,
+        dialog_policy="dismiss",
     ):
+        import collections
+        from pathlib import Path
         from playwright.sync_api import sync_playwright
 
         self._pw = sync_playwright().start()
         self.browser = None
+        self._persistent_context = False
         self._debug_port = None
         self.headless = bool(headless)
         self._browser_hwnd = None
@@ -92,7 +100,11 @@ class BrowserSession:
         self._context = None
         self._pages = []
         self._known_page_ids = set()
+        self._event_page_ids = set()
         self._pending_new_pages = []
+        self._dialogs = collections.deque(maxlen=32)
+        self._downloads = collections.deque(maxlen=32)
+        self._dialog_policy = "accept" if dialog_policy == "accept" else "dismiss"
         self._cursor_doc_script_ids = {}
         self._sig_hmac_key = os.urandom(32)
         self.show_cursor = resolve_overlay_enabled(bool(headless) and not bool(connect), show_cursor)
@@ -107,7 +119,12 @@ class BrowserSession:
         self.cursor_glide_ms = resolve_glide_ms(bool(headless) and not bool(connect), cursor_glide_ms)
         try:
             if connect:
-                self.browser = self._pw.chromium.connect_over_cdp(connect)
+                try:
+                    self.browser = self._pw.chromium.connect_over_cdp(connect)
+                except Exception as exc:
+                    if isinstance(exc, PermissionError):
+                        raise
+                    raise RuntimeError(format_cdp_connect_error(connect, exc)) from exc
                 ctx = self.browser.contexts[0] if self.browser.contexts else self.browser.new_context()
                 self._install_browser_fetch_guard()
                 self.page = self._select_active_page(ctx)
@@ -123,10 +140,29 @@ class BrowserSession:
                         f"--remote-debugging-port={self._debug_port}",
                         f"--remote-allow-origins=http://127.0.0.1:{self._debug_port}",
                     ])
-                self.browser = self._pw.chromium.launch(headless=headless, args=launch_args)
-                self._install_browser_fetch_guard()
-                self.page = self.browser.new_page(viewport={"width": viewport[0], "height": viewport[1]})
-                self._bind_context_pages(self.page.context)
+                if resolve_cdp_pipe_enabled(cdp_pipe):
+                    launch_args.append("--remote-debugging-pipe")
+                if user_data_dir:
+                    prof = Path(user_data_dir).expanduser().resolve()
+                    if not str(user_data_dir).strip() or prof.parent == prof:
+                        raise ValueError(f"Invalid user_data_dir: {user_data_dir!r}")
+                    prof.mkdir(parents=True, exist_ok=True)
+                    ctx = self._pw.chromium.launch_persistent_context(
+                        str(prof),
+                        headless=headless,
+                        args=launch_args,
+                        viewport={"width": viewport[0], "height": viewport[1]},
+                        accept_downloads=True,
+                    )
+                    self._persistent_context = True
+                    self.browser = ctx.browser or ctx
+                    self.page = self._select_active_page(ctx)
+                    self._bind_context_pages(ctx)
+                else:
+                    self.browser = self._pw.chromium.launch(headless=headless, args=launch_args)
+                    self._install_browser_fetch_guard()
+                    self.page = self.browser.new_page(viewport={"width": viewport[0], "height": viewport[1]})
+                    self._bind_context_pages(self.page.context)
                 if self.show_cursor:
                     self._install_cursor_overlay(self.page.context, evaluate_now=False)
                 if url:
@@ -269,6 +305,61 @@ class BrowserSession:
                 except Exception:
                     pass
 
+    def _attach_page_events(self, pg) -> None:
+        if self._is_page_closed(pg):
+            return
+        self._attach_fetch_guard(pg)
+        pid = id(pg)
+        if pid in self._event_page_ids:
+            return
+        self._event_page_ids.add(pid)
+
+        def _on_dialog(dlg):
+            from .state import sanitize_ui_text
+
+            try:
+                entry = {
+                    "type": str(getattr(dlg, "type", "") or ""),
+                    "message": sanitize_ui_text(getattr(dlg, "message", "") or "", max_len=240),
+                    "default_value": sanitize_ui_text(getattr(dlg, "default_value", "") or "", max_len=120),
+                }
+                self._dialogs.append(entry)
+                if self._dialog_policy == "accept":
+                    dlg.accept()
+                else:
+                    dlg.dismiss()
+            except Exception:
+                pass
+
+        def _on_download(dl):
+            from .state import sanitize_ui_text
+
+            try:
+                self._downloads.append({
+                    "suggested_filename": sanitize_ui_text(getattr(dl, "suggested_filename", "") or "", max_len=160),
+                    "url": sanitize_ui_text(getattr(dl, "url", "") or "", max_len=240),
+                })
+            except Exception:
+                pass
+
+        try:
+            pg.on("dialog", _on_dialog)
+            pg.on("download", _on_download)
+        except Exception:
+            pass
+
+    def consume_dialogs(self) -> list[dict]:
+        """Drain recently intercepted JS dialog events (alert/confirm/prompt)."""
+        out = list(self._dialogs)
+        self._dialogs.clear()
+        return out
+
+    def consume_downloads(self) -> list[dict]:
+        """Drain recently observed Playwright download events."""
+        out = list(self._downloads)
+        self._downloads.clear()
+        return out
+
     def _bind_context_pages(self, ctx):
         self._context = ctx
         try:
@@ -280,7 +371,7 @@ class BrowserSession:
         self._pages = [p for p in pages if not self._is_page_closed(p)]
         self._known_page_ids = {id(p) for p in self._pages}
         for p in self._pages:
-            self._attach_fetch_guard(p)
+            self._attach_page_events(p)
         try:
             ctx.on("page", self._on_new_page)
         except Exception:
@@ -296,7 +387,7 @@ class BrowserSession:
     def _on_new_page(self, pg) -> None:
         if self._is_page_closed(pg):
             return
-        self._attach_fetch_guard(pg)
+        self._attach_page_events(pg)
         if pg not in self._pages:
             self._pages.append(pg)
         if id(pg) not in self._known_page_ids:
@@ -1118,6 +1209,8 @@ class BrowserSession:
                 pass
         if getattr(self, "_fetch_cdps", None) is not None:
             self._fetch_cdps.clear()
+        if getattr(self, "_event_page_ids", None) is not None:
+            self._event_page_ids.clear()
         if getattr(self, "_cursor_doc_script_ids", None) is not None:
             self._cursor_doc_script_ids.clear()
         try:
@@ -1126,6 +1219,9 @@ class BrowserSession:
         except Exception:
             pass
         try:
-            self.browser.close()
+            if getattr(self, "_persistent_context", False) and getattr(self, "_context", None) is not None:
+                self._context.close()
+            elif getattr(self, "browser", None) is not None:
+                self.browser.close()
         finally:
             self._pw.stop()

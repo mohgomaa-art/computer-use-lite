@@ -184,10 +184,36 @@ class _BITMAPINFOHEADER(ctypes.Structure):
     ]
 
 
+def dwm_crop_aligned_rect(
+    rect_ltrb: tuple[int, int, int, int],
+    crop_bbox: tuple[int, int, int, int],
+    dwm_bounds: list[int] | tuple[int, int, int, int] | None = None,
+) -> tuple[int, int, int, int]:
+    """Compute DIB crop box (l, t, r, b) aligned with Win32 PrintWindow + DWM extended bounds."""
+    rl, rt, rr, rb = [int(v) for v in rect_ltrb]
+    ww = max(1, rr - rl)
+    wh = max(1, rb - rt)
+    cl, ct, cr, cb = [int(v) for v in crop_bbox]
+    if dwm_bounds and len(dwm_bounds) >= 4:
+        ex, ey, ew, eh = [int(v) for v in dwm_bounds[:4]]
+        # Clamp off-shadow crops to the visible DWM frame when crop exceeds shadow borders only slightly
+        if cl >= ex - 8 and cr <= ex + ew + 8 and ct >= ey - 8 and cb <= ey + eh + 8:
+            cl = max(cl, ex)
+            ct = max(ct, ey)
+            cr = min(cr, ex + ew)
+            cb = min(cb, ey + eh)
+    rel_l = max(0, min(ww - 1, cl - rl))
+    rel_t = max(0, min(wh - 1, ct - rt))
+    rel_r = max(rel_l + 1, min(ww, cr - rl))
+    rel_b = max(rel_t + 1, min(wh, cb - rt))
+    return (rel_l, rel_t, rel_r, rel_b)
+
+
 def _capture_hwnd_printwindow(hwnd, crop_bbox):
     """Fallback desktop capture via PrintWindow when ImageGrab is blocked (e.g. non-interactive desktop)."""
     from PIL import Image, ImageOps
 
+    platform_win32.ensure_dpi_awareness()
     u32 = ctypes.WinDLL("user32", use_last_error=True)
     gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
     u32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
@@ -197,6 +223,7 @@ def _capture_hwnd_printwindow(hwnd, crop_bbox):
         raise OSError(f"GetWindowRect failed for hwnd={hwnd}")
     ww = max(1, rect.right - rect.left)
     wh = max(1, rect.bottom - rect.top)
+    ext = platform_win32.dwm_extended_bounds(int(hwnd))
     hdc = u32.GetWindowDC(wintypes.HWND(hwnd))
     if not hdc:
         raise OSError(f"GetWindowDC failed for hwnd={hwnd}")
@@ -212,11 +239,9 @@ def _capture_hwnd_printwindow(hwnd, crop_bbox):
         # WS_EX_LAYOUTRTL (0x00400000) causes PrintWindow bitmaps to be horizontally mirrored relative to screen coords.
         if u32.GetWindowLongW(wintypes.HWND(hwnd), -20) & 0x00400000:
             img = ImageOps.mirror(img)
-        cl, ct, cr, cb = crop_bbox
-        rel_l = max(0, min(ww - 1, cl - rect.left))
-        rel_t = max(0, min(wh - 1, ct - rect.top))
-        rel_r = max(rel_l + 1, min(ww, cr - rect.left))
-        rel_b = max(rel_t + 1, min(wh, cb - rect.top))
+        rel_l, rel_t, rel_r, rel_b = dwm_crop_aligned_rect(
+            (rect.left, rect.top, rect.right, rect.bottom), crop_bbox, dwm_bounds=ext
+        )
         if (rel_l, rel_t, rel_r, rel_b) != (0, 0, ww, wh):
             return img.crop((rel_l, rel_t, rel_r, rel_b))
         return img

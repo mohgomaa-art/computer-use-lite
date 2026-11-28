@@ -378,3 +378,159 @@ def test_c05_singleton_overlay_async_glide_subtle_glow_pill_and_supervisor_user_
     assert ov1._closed is False
     mgr_ov.release_for_session("s2")
     assert ov1._closed is True
+
+
+def test_w2a_throughput_find_diff_batch_wait_auto_discover_and_clipboard(tmp_path):
+    """Verify skip_unchanged_images=True default, find, mode='diff', auto_discover, act_batch, wait_for, and clipboard paste."""
+    from computer_use_lite import Api, desktop_input, state
+    from computer_use_lite.mcp_server import build_server
+    from computer_use_lite.session_manager import SessionManager
+
+    # 1. MCP tool defaults & new tool schemas exist and parse
+    mgr = SessionManager()
+    srv, _ = build_server(mgr)
+    tools = {t.name: t for t in srv._tool_manager.list_tools()}
+    assert tools["discover"].parameters["properties"]["skip_unchanged_images"]["default"] is True
+    assert "mode" in tools["discover"].parameters["properties"]
+    assert "auto_discover" in tools["act"].parameters["properties"]
+    assert "auto_discover" in tools["click_at"].parameters["properties"]
+    assert "auto_discover" in tools["press_key"].parameters["properties"]
+    assert "auto_discover" in tools["scroll"].parameters["properties"]
+    for tool_name in ("find", "act_batch", "wait_for"):
+        assert tool_name in tools, f"Missing new MCP tool: {tool_name}"
+
+    # 2. clipboard input_mode accepted & clipboard backup/restore round-trip works
+    assert state.validate_type_text_args("hello world", input_mode="clipboard") == "hello world"
+    saved_clip = ["prior-user-clipboard-data"]
+    pasted = []
+
+    class _FakeClip:
+        def get_text(self):
+            return saved_clip[0]
+
+        def set_text(self, value):
+            saved_clip[0] = value
+
+    res_clip = desktop_input.clipboard_paste_text(
+        "أهلاً بالعالم 🚀",
+        hwnd=None,
+        paste_fn=lambda: pasted.append(saved_clip[0]),
+        clipboard_backend=_FakeClip(),
+    )
+    assert res_clip["input_mode"] == "clipboard"
+    assert pasted == ["أهلاً بالعالم 🚀"]
+    assert saved_clip[0] == "prior-user-clipboard-data"
+
+    # 3. Api diff mode, find(), act_batch(), wait_for(), and after_state verification
+    state_items = [
+        {"id": "e1", "role": "button", "name": "Save", "box": [10, 10, 80, 30], "enabled": True, "ref": {"kind": "browser", "backend_node_id": 1}},
+        {"id": "e2", "role": "textbox", "name": "Title", "box": [10, 50, 180, 30], "enabled": True, "ref": {"kind": "browser", "backend_node_id": 2}},
+    ]
+    title_val = [""]
+
+    class _MockSess:
+        name = "browser"
+        def bounds(self): return [0, 0, 800, 600]
+        def canvas_rects(self): return []
+        def discover(self): return [dict(x) for x in state_items]
+        def verify_fresh(self, el, tolerance=2): return dict(el)
+        def perform(self, el, action, value=None, clear=True):
+            if action == "type":
+                title_val[0] = str(value or "")
+            return {"mechanism": action}
+        def signature(self, target=None):
+            return {"url": "https://example.test", "title": "Doc", "focus": "Title", "target_value": title_val[0], "n": len(state_items), "text": title_val[0]}
+        def close(self): return None
+
+    api = Api(_MockSess(), state_path=tmp_path / "w2a.json")
+    full_map = api.discover_interactables(export_crops=False, mode="full")
+    assert "Save" in full_map and "Title" in full_map
+    unchanged_diff = api.discover_interactables(export_crops=False, mode="diff")
+    assert "UNCHANGED" in unchanged_diff or "MODE:diff" in unchanged_diff
+
+    state_items.append({"id": "e3", "role": "button", "name": "Publish", "box": [10, 100, 90, 30], "enabled": True, "ref": {"kind": "browser", "backend_node_id": 3}})
+    delta_diff = api.discover_interactables(export_crops=False, mode="diff")
+    assert "+e3" in delta_diff and "Publish" in delta_diff
+
+    matches = api.find("pub", role="button")
+    assert matches["count"] == 1 and matches["matches"][0]["name"] == "Publish"
+
+    # Rich verification after_state on action
+    act_out = api.execute_action("e2", "type", value="Draft v2")
+    assert act_out["verified"] is True and act_out["after_state"]["target_value"] == "Draft v2"
+
+    # Multi-step SessionManager batch + wait_for + auto_discover
+    async def _run_mgr():
+        mgr2 = SessionManager()
+        try:
+            async def _open_fake():
+                from computer_use_lite.session_manager import _SessionWorker
+                sid = mgr2._reserve_session_id()
+                w = _SessionWorker(sid, "browser", "mock://w2a", _MockSess)
+                mgr2._register(w)
+                await w.call(lambda _s, a: a.discover_interactables(export_crops=False))
+                return sid
+
+            sid = await _open_fake()
+            batch_res = await mgr2.act_batch(
+                sid,
+                steps=[
+                    {"element_id": "e2", "action": "type", "value": "BatchTitle"},
+                    {"element_id": "e3", "action": "click"},
+                ],
+                auto_discover=True,
+            )
+            assert batch_res["ok"] is True and batch_res["completed"] == 2 and "discovery" in batch_res
+            wres = await mgr2.wait_for(sid, condition="text_contains", value="BatchTitle", timeout_ms=500)
+            assert wres["ok"] is True and wres["matched"] is True
+            click_auto = await mgr2.act(sid, "e1", "click", auto_discover=True)
+            assert click_auto["ok"] is True and "discovery" in click_auto
+        finally:
+            await mgr2.close_all()
+
+    asyncio.run(_run_mgr())
+
+
+def test_w2b_windows_uia_extended_roles_timeouts_and_dwm_printwindow():
+    """Verify extended UIA roles, RangeValue/LegacyIAccessible extraction, IUIAutomation2 timeouts, and DWM bounds helper."""
+    from computer_use_lite import blind_gap, desktop_uia, desktop_window, roles
+
+    assert "SliderControl" in roles.UIA_CONTROL_WANTED_EXTENDED
+    assert "SpinnerControl" in roles.UIA_CONTROL_WANTED_EXTENDED
+    assert "DataItemControl" in roles.UIA_CONTROL_WANTED_EXTENDED
+    assert "CustomControl" in roles.UIA_CONTROL_WANTED_EXTENDED
+    assert "slider" in desktop_uia.INTERACTIVE and "spinbutton" in desktop_uia.INTERACTIVE
+    assert hasattr(desktop_uia.DesktopSession, "inspect_metadata")
+    assert hasattr(desktop_window, "check_window_attach_preflight")
+    assert blind_gap.dwm_crop_aligned_rect((0, 0, 814, 614), (0, 0, 814, 614), dwm_bounds=[7, 0, 800, 607]) == (7, 0, 807, 607)
+
+
+def test_w2c_browser_persistent_profile_pipe_dialogs_and_downloads(monkeypatch, tmp_path):
+    """Verify persistent user_data_dir launch, Chrome 144 attach diagnostics, JS dialog capture, and download tracking."""
+    from computer_use_lite import BrowserSession
+    from computer_use_lite.browser_adapter import format_cdp_connect_error, resolve_cdp_pipe_enabled
+
+    assert resolve_cdp_pipe_enabled() is False
+    monkeypatch.setenv("CUL_MCP_CDP_PIPE", "1")
+    assert resolve_cdp_pipe_enabled() is True
+    monkeypatch.delenv("CUL_MCP_CDP_PIPE", raising=False)
+
+    diag = format_cdp_connect_error("http://127.0.0.1:9222", RuntimeError("connect ECONNREFUSED"))
+    assert "--user-data-dir" in diag and "chrome://inspect" in diag
+
+    page_html = tmp_path / "dialog_test.html"
+    page_html.write_text(
+        "<!doctype html><html><body>"
+        "<button id='al' onclick=\"window.__alertDone=1;alert('HelloAlert');\">Alert</button>"
+        "</body></html>",
+        encoding="utf-8",
+    )
+    prof_dir = tmp_path / "chrome_profile"
+    bs = BrowserSession(url=page_html.as_uri(), headless=True, user_data_dir=str(prof_dir), viewport=(640, 480))
+    try:
+        assert prof_dir.exists()
+        bs.page.click("#al")
+        bs.page.wait_for_timeout(80)
+        assert bs.consume_dialogs(), "Expected uncaught alert dialog to be recorded and safely dismissed!"
+    finally:
+        bs.close()

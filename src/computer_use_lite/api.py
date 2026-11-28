@@ -39,11 +39,22 @@ class Api:
         self.crops_dir = crops_dir
         self.regions = []
         self.last_stats = {}
+        self._last_emitted_lines = {}
 
     # -- 1. discovery -----------------------------------------------------------
+    @staticmethod
+    def _format_record_line(r):
+        x, y, w, h = [int(v) for v in r["box"]]
+        name = state.sanitize_ui_text(r.get("name") or "", max_len=40)
+        acts = ACTIONS.get(r.get("role"), "click" if r.get("role") in INTERACTIVE else "")
+        extra = f"|children={r['children_count']}" if r.get("children_count") else ""
+        return f"{r['id']}|{r.get('role') or '?'}|{name}|{x},{y},{w},{h}|{acts}{extra}"
+
     def discover_interactables(self, target="auto", export_crops=True,
                                max_elements=DEFAULT_LINE_MAP_CAP, filter_query=None,
-                               include_static_text=False):
+                               include_static_text=False, mode="full"):
+        if mode not in ("full", "diff"):
+            raise ValueError(f"Unsupported discover mode {mode!r}; choose 'full' or 'diff'")
         t0 = time.perf_counter()
         elements = [e for e in self.session.discover() if e.get("role") in INTERACTIVE]
         revision = snapshot.bump_revision()
@@ -54,11 +65,21 @@ class Api:
             if export_crops and self.crops_dir:
                 region["crop"] = blind_gap.export(
                     self.session, region, f"{self.crops_dir}/blind_{i}.png")
-        text = self.line_map(
-            max_elements=max_elements,
-            filter_query=filter_query,
-            include_static_text=include_static_text,
-        )
+        current_lines = {r["id"]: self._format_record_line(r) for r in records}
+        if mode == "diff" and self._last_emitted_lines:
+            text = self.line_map_diff(
+                current_lines=current_lines,
+                max_elements=max_elements,
+                filter_query=filter_query,
+                include_static_text=include_static_text,
+            )
+        else:
+            text = self.line_map(
+                max_elements=max_elements,
+                filter_query=filter_query,
+                include_static_text=include_static_text,
+            )
+        self._last_emitted_lines = current_lines
         self.last_stats = {
             "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
             "elements": len(records),
@@ -69,8 +90,128 @@ class Api:
             "tokens_note": "ASCII len(text)/4 estimate; non-Latin scripts (Arabic/CJK) may require 2-4x more tokenizer tokens.",
             "revision": revision,
             "viewport": viewport,
+            "mode": mode,
         }
         return text
+
+    def find(self, query: str, role: str | None = None, max_results: int = 20, refresh: bool = False):
+        """Query matching discovered elements with compact JSON metadata (no images)."""
+        needle = str(query or "").strip().lower()
+        role_filter = str(role).strip().lower() if role else None
+        if not needle and not role_filter:
+            raise ValueError("Specify a non-empty query or role for find().")
+        if refresh or not self.resolver.records:
+            self.discover_interactables(export_crops=False, mode="full")
+        bounded = max(1, min(int(max_results), 100))
+        matches = []
+        for rec in self.resolver.records:
+            rec_role = str(rec.get("role") or "").lower()
+            if role_filter and rec_role != role_filter:
+                continue
+            if needle:
+                hay = " ".join((
+                    str(rec.get("id") or ""),
+                    rec_role,
+                    str(rec.get("name") or ""),
+                    str(rec.get("automation_id") or ""),
+                )).lower()
+                if needle not in hay:
+                    continue
+            item = {k: v for k, v in rec.items() if k not in ("ref", "_element")}
+            if isinstance(item.get("name"), str):
+                item["name"] = state.sanitize_ui_text(item["name"], max_len=120)
+            matches.append(item)
+            if len(matches) >= bounded:
+                break
+        return {
+            "ok": True,
+            "revision": self.resolver.revision,
+            "query": query,
+            "role": role,
+            "count": len(matches),
+            "matches": matches,
+        }
+
+    def wait_for(
+        self,
+        condition: str,
+        value: str,
+        role: str | None = None,
+        timeout_ms: int = 5000,
+        poll_interval_ms: int = 200,
+    ) -> dict:
+        """Poll UI state until element/text/url condition is satisfied or timeout expires."""
+        if condition not in ("element_present", "element_gone", "text_contains", "url_contains"):
+            raise ValueError(
+                f"Unsupported wait_for condition {condition!r}; "
+                "choose 'element_present', 'element_gone', 'text_contains', or 'url_contains'."
+            )
+        needle = str(value or "").strip().lower()
+        if not needle:
+            raise ValueError("wait_for requires a non-empty value.")
+        role_filter = str(role).strip().lower() if role else None
+        t_budget_s = max(0.1, min(int(timeout_ms), 30000) / 1000.0)
+        poll_s = max(0.05, min(int(poll_interval_ms), 2000) / 1000.0)
+        t0 = time.monotonic()
+        deadline = t0 + t_budget_s
+
+        while True:
+            if condition in ("element_present", "element_gone"):
+                elements = [e for e in self.session.discover() if e.get("role") in INTERACTIVE]
+                rev = snapshot.bump_revision()
+                records = self.resolver.merge(elements, self.session.bounds(), rev)
+                found = None
+                for rec in records:
+                    if role_filter and str(rec.get("role") or "").lower() != role_filter:
+                        continue
+                    hay = f"{rec.get('id', '')} {rec.get('name', '')}".lower()
+                    if needle in hay:
+                        found = {k: v for k, v in rec.items() if k not in ("ref", "_element")}
+                        break
+                if (condition == "element_present" and found is not None) or (
+                    condition == "element_gone" and found is None
+                ):
+                    return {
+                        "ok": True,
+                        "matched": True,
+                        "condition": condition,
+                        "value": value,
+                        "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 1),
+                        "revision": self.resolver.revision,
+                        "match": found,
+                    }
+            elif condition == "text_contains":
+                page_txt = (self.read_page(max_chars=4000).get("text") or "").lower()
+                if needle in page_txt or any(
+                    needle in str(r.get("name") or "").lower() for r in self.resolver.records
+                ):
+                    return {
+                        "ok": True,
+                        "matched": True,
+                        "condition": condition,
+                        "value": value,
+                        "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 1),
+                        "revision": self.resolver.revision,
+                    }
+            else:
+                sig = self.session.signature() or {}
+                target_url = str(sig.get("url") or sig.get("title") or "").lower()
+                if needle in target_url:
+                    return {
+                        "ok": True,
+                        "matched": True,
+                        "condition": condition,
+                        "value": value,
+                        "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 1),
+                        "revision": self.resolver.revision,
+                        "url": state.sanitize_ui_text(sig.get("url") or sig.get("title") or "", max_len=240),
+                    }
+            now = time.monotonic()
+            if now >= deadline:
+                raise TimeoutError(
+                    f"wait_for({condition!r}, {value!r}) timed out after {int((now - t0) * 1000)} ms"
+                )
+            time.sleep(min(poll_s, max(0.01, deadline - now)))
 
     def read_page(self, max_chars=2000):
         """Return compact bounded untrusted static text from the active browser or desktop view."""
@@ -87,21 +228,12 @@ class Api:
             "tokens_note": "ASCII len(text)/4 estimate; non-Latin scripts may require more tokens.",
         }
 
-    def line_map(self, max_elements=DEFAULT_LINE_MAP_CAP, filter_query=None, include_static_text=False):
-        records = self.resolver.records
-        if filter_query:
-            q = filter_query.lower()
-            records = [
-                r for r in records
-                if q in (r.get("name") or "").lower()
-                or q in (r.get("role") or "").lower()
-                or q in (r.get("id") or "").lower()
-            ]
-        total = len(records)
-        shown = records[:max_elements] if max_elements is not None else records
-        head = (f"REV:{self.resolver.revision} | WIN:{_window_name(self.session)} | "
-                f"ELEMENTS:{len(self.resolver.records)} | "
-                f"BLIND_REGIONS:{len(self.regions)}")
+    def _format_head(self, *, extra_flags: str = "") -> str:
+        head = (
+            f"REV:{self.resolver.revision} | WIN:{_window_name(self.session)} | "
+            f"ELEMENTS:{len(self.resolver.records)} | BLIND_REGIONS:{len(self.regions)}"
+            + extra_flags
+        )
         alerts = getattr(self.session, "dialog_alerts", None) or []
         if alerts:
             safe_alerts = [
@@ -114,13 +246,69 @@ class Api:
                     f"DIALOG_ALERT:[UNTRUSTED_UI_TEXT] {msg} [/UNTRUSTED_UI_TEXT]"
                     for msg in safe_alerts
                 )
-        lines = [head]
+        return head
+
+    def line_map_diff(
+        self,
+        *,
+        current_lines: dict[str, str],
+        max_elements=DEFAULT_LINE_MAP_CAP,
+        filter_query=None,
+        include_static_text=False,
+    ) -> str:
+        prev = self._last_emitted_lines
+        q = filter_query.lower() if filter_query else None
+        added = []
+        changed = []
+        removed = []
+        for r in self.resolver.records:
+            eid = r["id"]
+            if q and not (
+                q in (r.get("name") or "").lower()
+                or q in (r.get("role") or "").lower()
+                or q in eid.lower()
+            ):
+                continue
+            cur_line = current_lines[eid]
+            if eid not in prev:
+                added.append("+" + cur_line)
+            elif prev[eid] != cur_line:
+                changed.append("~" + cur_line)
+        for old_id in prev:
+            if old_id not in current_lines:
+                removed.append("-" + old_id)
+        head = self._format_head(
+            extra_flags=f" | MODE:diff (+{len(added)} ~{len(changed)} -{len(removed)})"
+        )
+        if not added and not changed and not removed:
+            lines = [head, f"UNCHANGED ({len(current_lines)} elements)"]
+        else:
+            delta_rows = added + changed + removed
+            cap = int(max_elements) if max_elements is not None else len(delta_rows)
+            lines = [head, *delta_rows[:cap]]
+            if len(delta_rows) > cap:
+                lines.append(f"... +{len(delta_rows) - cap} more diff lines")
+        if include_static_text:
+            excerpt = (self.read_page(max_chars=1200).get("text") or "").strip()
+            if excerpt:
+                lines.append(f"PAGE_TEXT:[UNTRUSTED_UI_TEXT] {excerpt} [/UNTRUSTED_UI_TEXT]")
+        return "\n".join(lines)
+
+    def line_map(self, max_elements=DEFAULT_LINE_MAP_CAP, filter_query=None, include_static_text=False):
+        records = self.resolver.records
+        if filter_query:
+            q = filter_query.lower()
+            records = [
+                r for r in records
+                if q in (r.get("name") or "").lower()
+                or q in (r.get("role") or "").lower()
+                or q in (r.get("id") or "").lower()
+            ]
+        total = len(records)
+        shown = records[:max_elements] if max_elements is not None else records
+        lines = [self._format_head()]
         for r in shown:
-            x, y, w, h = [int(v) for v in r["box"]]
-            name = state.sanitize_ui_text(r.get("name") or "", max_len=40)
-            acts = ACTIONS.get(r.get("role"), "click" if r.get("role") in INTERACTIVE else "")
-            extra = f"|children={r['children_count']}" if r.get("children_count") else ""
-            lines.append(f"{r['id']}|{r.get('role') or '?'}|{name}|{x},{y},{w},{h}|{acts}{extra}")
+            lines.append(self._format_record_line(r))
         if len(shown) < total:
             lines.append(f"... +{total - len(shown)} more elements (use filter_query= or inspect_element)")
         for i, region in enumerate(self.regions):
@@ -232,9 +420,18 @@ class Api:
             self.resolver.revision = new_rev
             rec["revision"] = new_rev
             rec["box"] = match["box"]
+            is_secret = bool(rec.get("is_password") or state.is_sensitive_name(rec.get("name")))
+            after_state = {
+                "focus": state.sanitize_ui_text((after or {}).get("focus") or "", max_len=120),
+                "target_value": "[REDACTED]"
+                if is_secret
+                else state.sanitize_ui_text((after or {}).get("target_value") or "", max_len=160),
+            }
+            if isinstance(after, dict) and "target_readonly" in after:
+                after_state["target_readonly"] = bool(after.get("target_readonly"))
             self.task_state.record_action({
                 "element": element_id, "action": action, "value": value,
-                "is_secret": bool(rec.get("is_password") or state.is_sensitive_name(rec.get("name"))),
+                "is_secret": is_secret,
                 "ok": True, "revision": new_rev,
                 "verified": verified, "mechanism": mechanism,
             })
@@ -242,6 +439,7 @@ class Api:
                 "ok": True, "element": element_id, "action": action,
                 "mechanism": mechanism, "verified": verified,
                 "verification_scope": ver_scope,
+                "after_state": after_state,
                 "state_delta": result["delta"], "revision": new_rev,
             }
         except Exception as exc:

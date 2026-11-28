@@ -421,3 +421,133 @@ def _commit_dialog_text(dlg_hwnd, element, box, value, kill_switch) -> str:
         for ch in text:
             u32.SendMessageW(edit_hwnd, 0x0102, ord(ch), 1)
         return "wm_char_dialog"
+
+
+class _Win32ClipboardBackend:
+    """Lazy Win32 CF_UNICODETEXT clipboard reader/writer for instant multilingual paste."""
+
+    _CF_UNICODETEXT = 13
+    _GMEM_MOVEABLE = 0x0002
+
+    def get_text(self) -> str | None:
+        if sys.platform != "win32":
+            return None
+        u32 = _get_u32()
+        k32 = _dw._get_k32()
+        u32.OpenClipboard.argtypes = [wintypes.HWND]
+        u32.OpenClipboard.restype = wintypes.BOOL
+        u32.CloseClipboard.argtypes = []
+        u32.CloseClipboard.restype = wintypes.BOOL
+        u32.GetClipboardData.argtypes = [wintypes.UINT]
+        u32.GetClipboardData.restype = wintypes.HANDLE
+        u32.IsClipboardFormatAvailable.argtypes = [wintypes.UINT]
+        u32.IsClipboardFormatAvailable.restype = wintypes.BOOL
+        k32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+        k32.GlobalLock.restype = ctypes.c_void_p
+        k32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+        k32.GlobalUnlock.restype = wintypes.BOOL
+        for _ in range(4):
+            if u32.OpenClipboard(None):
+                break
+            time.sleep(0.015)
+        else:
+            return None
+        try:
+            if not u32.IsClipboardFormatAvailable(self._CF_UNICODETEXT):
+                return None
+            h = u32.GetClipboardData(self._CF_UNICODETEXT)
+            if not h:
+                return None
+            ptr = k32.GlobalLock(h)
+            if not ptr:
+                return None
+            try:
+                return ctypes.wstring_at(ptr)
+            finally:
+                k32.GlobalUnlock(h)
+        finally:
+            u32.CloseClipboard()
+
+    def set_text(self, value: str | None) -> bool:
+        if sys.platform != "win32":
+            return False
+        u32 = _get_u32()
+        k32 = _dw._get_k32()
+        u32.OpenClipboard.argtypes = [wintypes.HWND]
+        u32.OpenClipboard.restype = wintypes.BOOL
+        u32.CloseClipboard.argtypes = []
+        u32.CloseClipboard.restype = wintypes.BOOL
+        u32.EmptyClipboard.argtypes = []
+        u32.EmptyClipboard.restype = wintypes.BOOL
+        u32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+        u32.SetClipboardData.restype = wintypes.HANDLE
+        k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+        k32.GlobalAlloc.restype = wintypes.HGLOBAL
+        k32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+        k32.GlobalLock.restype = ctypes.c_void_p
+        k32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+        k32.GlobalUnlock.restype = wintypes.BOOL
+        k32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+        k32.GlobalFree.restype = wintypes.HGLOBAL
+        for _ in range(4):
+            if u32.OpenClipboard(None):
+                break
+            time.sleep(0.015)
+        else:
+            return False
+        try:
+            u32.EmptyClipboard()
+            if value is None:
+                return True
+            raw = str(value).encode("utf-16-le") + b"\x00\x00"
+            h_mem = k32.GlobalAlloc(self._GMEM_MOVEABLE, len(raw))
+            if not h_mem:
+                return False
+            ptr = k32.GlobalLock(h_mem)
+            if not ptr:
+                k32.GlobalFree(h_mem)
+                return False
+            try:
+                ctypes.memmove(ptr, raw, len(raw))
+            finally:
+                k32.GlobalUnlock(h_mem)
+            if not u32.SetClipboardData(self._CF_UNICODETEXT, h_mem):
+                k32.GlobalFree(h_mem)
+                return False
+            return True
+        finally:
+            u32.CloseClipboard()
+
+
+def clipboard_paste_text(
+    text: str,
+    *,
+    hwnd=None,
+    kill_switch=None,
+    paste_fn=None,
+    clipboard_backend=None,
+) -> dict:
+    """Paste UTF-16 text via OS clipboard + Ctrl+V while preserving and restoring prior clipboard text."""
+    from .state import validate_type_text_args
+
+    normalized = validate_type_text_args(text, press_enter=True, max_length=10000, input_mode="clipboard")
+    if hwnd is not None:
+        _facade_hook("_ensure_foreground", _dw._ensure_foreground)(hwnd)
+    if kill_switch is not None:
+        kill_switch.pre_move()
+    clip = clipboard_backend or _Win32ClipboardBackend()
+    prior_text = clip.get_text()
+    try:
+        clip.set_text(normalized)
+        if paste_fn is not None:
+            paste_fn()
+        else:
+            press(0x56, (VK_CONTROL,), hwnd=None)
+            time.sleep(0.03)
+    finally:
+        try:
+            if prior_text is not None:
+                clip.set_text(prior_text)
+        except Exception:
+            pass
+    return {"input_mode": "clipboard", "chars": len(normalized), "clipboard_restored": prior_text is not None}

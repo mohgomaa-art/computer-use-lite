@@ -86,6 +86,7 @@ from .desktop_input import (
     _send_mouse,
     _validate_window_point,
     click_at,
+    clipboard_paste_text,
     cursor_pos,
     drag_at,
     move_mouse,
@@ -120,12 +121,13 @@ from .desktop_window import (
     _window_class,
     _window_title,
     bring_window_to_front,
+    check_window_attach_preflight,
     ensure_win32_bindings,
     find_by_pid,
     list_windows,
 )
 from .resolver import StaleElementError
-from .roles import UIA_CONTROL_WANTED_BASE, UIA_INTERACTIVE_ROLES_BASE
+from .roles import UIA_CONTROL_WANTED_EXTENDED, UIA_INTERACTIVE_ROLES
 from .state import _OS_KEY_TOKENS as _BLOCKED_KEY_TOKENS, validate_desktop_target, validate_key_spec
 from .takeover_guard import (
     CursorCoordinator,
@@ -153,8 +155,8 @@ _TYPE_NAMES = (
     if UIA is not None else {}
 )
 
-WANTED = dict(UIA_CONTROL_WANTED_BASE)
-INTERACTIVE = set(UIA_INTERACTIVE_ROLES_BASE)
+WANTED = dict(UIA_CONTROL_WANTED_EXTENDED)
+INTERACTIVE = set(UIA_INTERACTIVE_ROLES)
 
 
 class DesktopSession:
@@ -176,6 +178,13 @@ class DesktopSession:
         if _u32.IsWindow(wintypes.HWND(int(hwnd))):
             meta = snapshot.window(int(hwnd), bump=False) or {}
             validate_desktop_target(meta.get("process") or "", _window_class(int(hwnd)), meta.get("title") or "")
+            if os.environ.get("CUL_SKIP_DESKTOP", "").strip() != "1":
+                preflight = check_window_attach_preflight(int(hwnd))
+                self._preflight_warnings = list(preflight.get("warnings") or [])
+            else:
+                self._preflight_warnings = []
+        else:
+            self._preflight_warnings = []
         self.hwnd = hwnd
         self._q = []
         self._cv = threading.Condition()
@@ -309,31 +318,62 @@ class DesktopSession:
             try:
                 self._uia = comtypes.client.CreateObject(UIA.CUIAutomation8, interface=UIA.IUIAutomation2)
                 self._uia.AutoSetFocus = 0
+                for attr, val in (("ConnectionTimeout", 2000), ("TransactionTimeout", 2000)):
+                    try:
+                        if hasattr(self._uia, attr):
+                            setattr(self._uia, attr, val)
+                    except Exception:
+                        pass
             except Exception:
                 self._uia = comtypes.client.CreateObject(UIA.CUIAutomation, interface=UIA.IUIAutomation)
         else:
             self._uia = comtypes.client.CreateObject(UIA.CUIAutomation, interface=UIA.IUIAutomation)
         cr = self._uia.CreateCacheRequest()
-        for pid in (
-            UIA.UIA_NamePropertyId, UIA.UIA_ControlTypePropertyId,
-            UIA.UIA_AutomationIdPropertyId, UIA.UIA_BoundingRectanglePropertyId,
-            UIA.UIA_IsEnabledPropertyId, UIA.UIA_IsOffscreenPropertyId,
-            UIA.UIA_RuntimeIdPropertyId, UIA.UIA_IsPasswordPropertyId,
-            UIA.UIA_HasKeyboardFocusPropertyId,
-            UIA.UIA_IsInvokePatternAvailablePropertyId,
-            UIA.UIA_IsValuePatternAvailablePropertyId,
-            UIA.UIA_IsSelectionItemPatternAvailablePropertyId,
-            UIA.UIA_IsTogglePatternAvailablePropertyId,
-            UIA.UIA_IsExpandCollapsePatternAvailablePropertyId,
-            UIA.UIA_IsTextPatternAvailablePropertyId,
-        ):
-            cr.AddProperty(pid)
-        for pat in (
-            UIA.UIA_InvokePatternId, UIA.UIA_ValuePatternId,
-            UIA.UIA_SelectionItemPatternId, UIA.UIA_TogglePatternId,
-            UIA.UIA_ExpandCollapsePatternId, UIA.UIA_TextPatternId,
-        ):
-            cr.AddPattern(pat)
+        opt_props = [
+            "UIA_NamePropertyId",
+            "UIA_ControlTypePropertyId",
+            "UIA_AutomationIdPropertyId",
+            "UIA_BoundingRectanglePropertyId",
+            "UIA_IsEnabledPropertyId",
+            "UIA_IsOffscreenPropertyId",
+            "UIA_RuntimeIdPropertyId",
+            "UIA_IsPasswordPropertyId",
+            "UIA_HasKeyboardFocusPropertyId",
+            "UIA_IsInvokePatternAvailablePropertyId",
+            "UIA_IsValuePatternAvailablePropertyId",
+            "UIA_IsSelectionItemPatternAvailablePropertyId",
+            "UIA_IsTogglePatternAvailablePropertyId",
+            "UIA_IsExpandCollapsePatternAvailablePropertyId",
+            "UIA_IsTextPatternAvailablePropertyId",
+            "UIA_IsRangeValuePatternAvailablePropertyId",
+            "UIA_IsLegacyIAccessiblePatternAvailablePropertyId",
+            "UIA_IsScrollItemPatternAvailablePropertyId",
+            "UIA_IsScrollPatternAvailablePropertyId",
+        ]
+        for pname in opt_props:
+            pid = getattr(UIA, pname, None)
+            if pid is not None:
+                try:
+                    cr.AddProperty(pid)
+                except Exception:
+                    pass
+        # Keep FindAllBuildCache pattern bulk-caching limited to lightweight core patterns;
+        # LegacyIAccessible / RangeValue / ScrollItem are fetched lazily per element in perform/inspect.
+        opt_pats = [
+            "UIA_InvokePatternId",
+            "UIA_ValuePatternId",
+            "UIA_SelectionItemPatternId",
+            "UIA_TogglePatternId",
+            "UIA_ExpandCollapsePatternId",
+            "UIA_TextPatternId",
+        ]
+        for pat_name in opt_pats:
+            pat = getattr(UIA, pat_name, None)
+            if pat is not None:
+                try:
+                    cr.AddPattern(pat)
+                except Exception:
+                    pass
         self._cache = cr
 
     def bounds(self):
@@ -353,12 +393,13 @@ class DesktopSession:
                 hres = exc.args[0] if getattr(exc, "args", None) else None
                 if (
                     attempt < len(retry_delays)
-                    and hres in (-2146233083, -2147023436)
+                    and hres in (-2146233083, -2147023436, -2147467259)
                     and _u32.IsWindow(wintypes.HWND(int(self.hwnd)))
                 ):
                     time.sleep(retry_delays[attempt])
                     continue
                 raise
+        cls_name = _window_class(self.hwnd)
         inactive_rids = set()
         inactive_tabs = _inactive_explorer_tab_hwnds(self.hwnd)
         if inactive_tabs:
@@ -369,15 +410,27 @@ class DesktopSession:
                 try:
                     sub_el = self._uia.ElementFromHandle(tab_hwnd)
                     sub_found = sub_el.FindAllBuildCache(UIA.TreeScope_Subtree, true_cond, rid_cr)
-                    for j in range(sub_found.Length):
+                    tab_limit = min(int(sub_found.Length), 1200)
+                    for j in range(tab_limit):
                         se = sub_found.GetElement(j)
                         srid = se.GetCachedPropertyValue(UIA.UIA_RuntimeIdPropertyId) or se.GetRuntimeId()
                         if srid:
                             inactive_rids.add(tuple(srid))
                 except Exception:
                     continue
+        pat_checks = [
+            ("invoke", getattr(UIA, "UIA_IsInvokePatternAvailablePropertyId", None)),
+            ("value", getattr(UIA, "UIA_IsValuePatternAvailablePropertyId", None)),
+            ("selection", getattr(UIA, "UIA_IsSelectionItemPatternAvailablePropertyId", None)),
+            ("toggle", getattr(UIA, "UIA_IsTogglePatternAvailablePropertyId", None)),
+            ("expand_collapse", getattr(UIA, "UIA_IsExpandCollapsePatternAvailablePropertyId", None)),
+            ("range_value", getattr(UIA, "UIA_IsRangeValuePatternAvailablePropertyId", None)),
+            ("legacy", getattr(UIA, "UIA_IsLegacyIAccessiblePatternAvailablePropertyId", None)),
+        ]
+        max_scan = 1200 if cls_name == "CabinetWClass" else int(found.Length)
+        limit_n = min(int(found.Length), max_scan)
         out = []
-        for i in range(found.Length):
+        for i in range(limit_n):
             el = found.GetElement(i)
             raw_rid = el.GetCachedPropertyValue(UIA.UIA_RuntimeIdPropertyId)
             rid = list(raw_rid) if raw_rid else list(el.GetRuntimeId())
@@ -388,20 +441,23 @@ class DesktopSession:
             r = el.CachedBoundingRectangle
             box = [int(r.left), int(r.top), int(r.right) - int(r.left), int(r.bottom) - int(r.top)]
             patterns = []
-            for pname, pid in (
-                ("invoke", UIA.UIA_IsInvokePatternAvailablePropertyId),
-                ("value", UIA.UIA_IsValuePatternAvailablePropertyId),
-                ("selection", UIA.UIA_IsSelectionItemPatternAvailablePropertyId),
-                ("toggle", UIA.UIA_IsTogglePatternAvailablePropertyId),
-                ("expand_collapse", UIA.UIA_IsExpandCollapsePatternAvailablePropertyId),
-            ):
-                if el.GetCachedPropertyValue(pid):
-                    patterns.append(pname)
+            for pname, pid in pat_checks:
+                if pid is None:
+                    continue
+                try:
+                    if el.GetCachedPropertyValue(pid):
+                        patterns.append(pname)
+                except Exception:
+                    pass
+            name_val = el.CachedName or ""
+            # Gate generic CustomControl containers unless backed by an interactive action/pattern or non-empty label
+            if ctype == "Custom" and not patterns and not str(name_val).strip():
+                continue
             out.append({
                 "source": "uia",
                 "role": role or ctype,
                 "ctype": ctype,
-                "name": (el.CachedName or "")[:80],
+                "name": str(name_val)[:80],
                 "automation_id": el.CachedAutomationId or "",
                 "box": box,
                 "enabled": bool(el.CachedIsEnabled),
@@ -424,7 +480,10 @@ class DesktopSession:
             self._a11y_tried = True
             _activate_accessibility(self.hwnd)
             nodes2 = self._call(self._scan)
-            if len(nodes2) <= len(nodes) and is_chromium and not has_doc:
+            allow_sr_pulse = os.environ.get("CUL_ALLOW_SCREENREADER_PULSE", "").strip().lower() in (
+                "1", "true", "yes", "on"
+            )
+            if allow_sr_pulse and len(nodes2) <= len(nodes) and is_chromium and not has_doc:
                 _pulse_screenreader(self.hwnd)
                 nodes2 = self._call(self._scan)
             nodes = nodes2
@@ -559,6 +618,13 @@ class DesktopSession:
 
             def run():
                 e = self._element(el)
+                si_id = getattr(UIA, "UIA_ScrollItemPatternId", None)
+                si_iface = getattr(UIA, "IUIAutomationScrollItemPattern", None)
+                if si_id is not None and si_iface is not None and el.get("offscreen"):
+                    try:
+                        self._pattern(e, si_id, si_iface).ScrollIntoView()
+                    except Exception:
+                        pass
                 if action == "type":
                     if _window_class(self.hwnd) == "#32770":
                         return _commit_dialog_text(self.hwnd, e, box, value, self._kill)
@@ -567,6 +633,14 @@ class DesktopSession:
                                       UIA.IUIAutomationValuePattern).SetValue(str(value or ""))
                         return "value_pattern"
                     except Exception:
+                        rv_id = getattr(UIA, "UIA_RangeValuePatternId", None)
+                        rv_iface = getattr(UIA, "IUIAutomationRangeValuePattern", None)
+                        if rv_id is not None and rv_iface is not None:
+                            try:
+                                self._pattern(e, rv_id, rv_iface).SetValue(float(value))
+                                return "range_value_pattern"
+                            except Exception:
+                                pass
                         _ensure_foreground(self.hwnd)
                         e.SetFocus()
                         type_unicode(value or "", hwnd=self.hwnd, kill_switch=self._kill)
@@ -604,6 +678,16 @@ class DesktopSession:
                             return "expand_collapse_pattern"
                     except Exception:
                         pass
+                    la_id = getattr(UIA, "UIA_LegacyIAccessiblePatternId", None)
+                    la_iface = getattr(UIA, "IUIAutomationLegacyIAccessiblePattern", None)
+                    if la_id is not None and la_iface is not None:
+                        try:
+                            la = self._pattern(e, la_id, la_iface)
+                            if str(la.CurrentDefaultAction or "").strip():
+                                la.DoDefaultAction()
+                                return "legacy_iaccessible_default_action"
+                        except Exception:
+                            pass
                     x, y, w, h = el["box"]
                     return click_at(int(x + w / 2), int(y + h / 2), hwnd=self.hwnd,
                                     kill_switch=getattr(self, "_kill", None))
@@ -619,6 +703,66 @@ class DesktopSession:
                 return "focus"
 
             return {"mechanism": self._call(run)}
+
+    def inspect_metadata(self, el):
+        """Extract live UIA states, value (password-safe), RangeValue bounds, and LegacyIAccessible info."""
+        def run():
+            e = self._element(el)
+            meta = {}
+            try:
+                meta["disabled"] = not bool(e.CurrentIsEnabled)
+            except Exception:
+                pass
+            try:
+                vp = self._pattern(e, UIA.UIA_ValuePatternId, UIA.IUIAutomationValuePattern)
+                meta["readonly"] = bool(vp.CurrentIsReadOnly)
+            except Exception:
+                pass
+            val = self._safe_element_value(e)
+            if val is not None:
+                meta["value"] = val
+            try:
+                tp = self._pattern(e, UIA.UIA_TogglePatternId, UIA.IUIAutomationTogglePattern)
+                meta["checked"] = (int(tp.CurrentToggleState) == 1)
+            except Exception:
+                pass
+            try:
+                sp = self._pattern(e, UIA.UIA_SelectionItemPatternId, UIA.IUIAutomationSelectionItemPattern)
+                meta["selected"] = bool(sp.CurrentIsSelected)
+            except Exception:
+                pass
+            try:
+                ec = self._pattern(e, UIA.UIA_ExpandCollapsePatternId, UIA.IUIAutomationExpandCollapsePattern)
+                meta["expanded"] = (int(ec.CurrentExpandCollapseState) in (1, 2))
+            except Exception:
+                pass
+            rv_id = getattr(UIA, "UIA_RangeValuePatternId", None)
+            rv_iface = getattr(UIA, "IUIAutomationRangeValuePattern", None)
+            if rv_id is not None and rv_iface is not None:
+                try:
+                    rv = self._pattern(e, rv_id, rv_iface)
+                    meta["valuemin"] = float(rv.CurrentMinimum)
+                    meta["valuemax"] = float(rv.CurrentMaximum)
+                    meta["valuenow"] = float(rv.CurrentValue)
+                except Exception:
+                    pass
+            la_id = getattr(UIA, "UIA_LegacyIAccessiblePatternId", None)
+            la_iface = getattr(UIA, "IUIAutomationLegacyIAccessiblePattern", None)
+            if la_id is not None and la_iface is not None:
+                try:
+                    la = self._pattern(e, la_id, la_iface)
+                    da = str(la.CurrentDefaultAction or "").strip()
+                    if da:
+                        meta["legacy_default_action"] = da[:80]
+                    if "value" not in meta and not el.get("is_password"):
+                        lval = str(la.CurrentValue or "").strip()
+                        if lval:
+                            meta["value"] = lval[:400]
+                except Exception:
+                    pass
+            return meta
+
+        return self._call(run)
 
     def read_page(self, max_chars=2000):
         """Collect bounded static/label text from cached UIA nodes without invoking extra scans."""
@@ -874,8 +1018,9 @@ class DesktopSession:
     def type_text(self, text, press_enter=False, max_length=1000, input_mode="unicode"):
         from .state import validate_type_text_args
 
+        eff_max = 10000 if input_mode == "clipboard" and max_length == 1000 else max_length
         normalized = validate_type_text_args(
-            text, press_enter=press_enter, max_length=max_length, input_mode=input_mode
+            text, press_enter=press_enter, max_length=eff_max, input_mode=input_mode
         )
         ks = getattr(self, "_kill", None)
         with takeover_action_scope(getattr(self, "_takeover_guard", None)), self._cursor_scope("type_text"):
@@ -883,22 +1028,25 @@ class DesktopSession:
             if ks is not None:
                 ks.pre_move()
             before_txt = self._read_focused_text_snapshot()
-            lines = normalized.split("\n")
-            for idx, seg in enumerate(lines):
-                if seg:
-                    if input_mode == "vk_scan":
-                        for ch in seg:
-                            if ks is not None:
-                                ks.pre_move()
-                            mapped = _char_to_vk_mods(ch)
-                            if mapped is not None:
-                                press(mapped[0], mods=mapped[1], hwnd=None)
-                            else:
-                                type_unicode(ch, hwnd=None, kill_switch=ks)
-                    else:
-                        type_unicode(seg, hwnd=None, kill_switch=ks)
-                if idx < len(lines) - 1:
-                    press(0x0D, hwnd=None)
+            if input_mode == "clipboard":
+                clipboard_paste_text(normalized, hwnd=None, kill_switch=ks)
+            else:
+                lines = normalized.split("\n")
+                for idx, seg in enumerate(lines):
+                    if seg:
+                        if input_mode == "vk_scan":
+                            for ch in seg:
+                                if ks is not None:
+                                    ks.pre_move()
+                                mapped = _char_to_vk_mods(ch)
+                                if mapped is not None:
+                                    press(mapped[0], mods=mapped[1], hwnd=None)
+                                else:
+                                    type_unicode(ch, hwnd=None, kill_switch=ks)
+                        else:
+                            type_unicode(seg, hwnd=None, kill_switch=ks)
+                    if idx < len(lines) - 1:
+                        press(0x0D, hwnd=None)
             if press_enter:
                 press(0x0D, hwnd=None)
             after_txt = self._read_focused_text_snapshot()

@@ -273,6 +273,6 @@ def validate_type_text_args(
         raise ValueError("text must be a non-empty string")
     if len(text) > int(max_length):
         raise ValueError(f"text exceeds max_length ({max_length})")
-    if input_mode not in ("unicode", "vk_scan"):
-        raise ValueError(f"Unsupported input_mode {input_mode!r}; choose 'unicode' or 'vk_scan'")
+    if input_mode not in ("unicode", "vk_scan", "clipboard"):
+        raise ValueError(f"Unsupported input_mode {input_mode!r}; choose 'unicode', 'vk_scan', or 'clipboard'")
     return text.replace("\r\n", "\n").replace("\r", "\n")

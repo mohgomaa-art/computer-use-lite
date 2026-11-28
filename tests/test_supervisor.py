@@ -617,7 +617,7 @@ def test_supervisor_real_mcp_browser_session_reload_and_zero_chrome_orphans():
                     await session.initialize()
                     tools_1 = {t.name for t in (await session.list_tools()).tools}
                     assert "cul_reload" in tools_1
-                    assert len(tools_1) == 16
+                    assert len(tools_1) == 19
 
                     opened = await session.call_tool(
                         "open_browser",
@@ -644,7 +644,7 @@ def test_supervisor_real_mcp_browser_session_reload_and_zero_chrome_orphans():
                     _wait_pids_dead({old_launcher_pid, old_server_pid} | descendants_1, timeout=6.0)
 
                     tools_2 = {t.name for t in (await session.list_tools()).tools}
-                    assert "cul_reload" in tools_2 and len(tools_2) == 16
+                    assert "cul_reload" in tools_2 and len(tools_2) == 19
 
                     sess_2 = json.loads((await session.call_tool("list_sessions", {})).content[0].text)
                     assert sess_2["count"] == 0

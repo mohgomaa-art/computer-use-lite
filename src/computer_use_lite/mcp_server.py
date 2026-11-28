@@ -298,8 +298,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
     @server.tool(
         name="open_browser",
         description=(
-            "Launch a headless/headful Chromium session at an http(s) URL, returning session_id "
-            "and optionally the initial REV:N element line_map."
+            "Launch a headless/headful Chromium session at an http(s) URL (optionally reusing a persistent "
+            "user_data_dir profile), returning session_id and optionally the initial REV:N element line_map."
         ),
         annotations=ToolAnnotations(
             title="Open Browser Session",
@@ -315,6 +315,7 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         width: int = 1280,
         height: int = 720,
         auto_discover: bool = True,
+        user_data_dir: str | None = None,
     ) -> CallToolResult:
         try:
             res = await mgr.open_browser(
@@ -323,6 +324,7 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 width=width,
                 height=height,
                 auto_discover=auto_discover,
+                user_data_dir=user_data_dir,
             )
             if "discovery" in res:
                 return _discovery_result(res, extra_meta=res)
@@ -435,8 +437,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
     @server.tool(
         name="discover",
         description=(
-            "Capture interactive elements as a compact REV:N line_map (capped at max_elements). "
-            "Attaches inline PNG crops only when an opaque canvas or sparse-UIA blind region exists."
+            "Capture interactive elements as a compact REV:N line_map (mode='full' or incremental 'diff', "
+            "capped at max_elements). Skips unchanged inline PNG crops by default (skip_unchanged_images=True)."
         ),
         annotations=ToolAnnotations(
             title="Discover Interactables",
@@ -453,7 +455,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         export_crops: bool = True,
         include_blind_images: bool = True,
         include_static_text: bool = False,
-        skip_unchanged_images: bool = False,
+        skip_unchanged_images: bool = True,
+        mode: Literal["full", "diff"] = "full",
     ) -> CallToolResult:
         try:
             res = await mgr.discover(
@@ -464,8 +467,79 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 include_blind_images=include_blind_images,
                 include_static_text=include_static_text,
                 skip_unchanged_images=skip_unchanged_images,
+                mode=mode,
             )
             return _discovery_result(res, extra_meta={"session_id": session_id})
+        except Exception as exc:  # noqa: BLE001
+            return _error_result(exc)
+
+    @server.tool(
+        name="find",
+        description=(
+            "Search discovered elements by substring query and optional role without image overhead "
+            "(uses cached elements by default, or refresh=True to re-scan)."
+        ),
+        annotations=ToolAnnotations(
+            title="Find Elements",
+            readOnlyHint=True,
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=False,
+        ),
+    )
+    async def find(
+        session_id: str,
+        query: str,
+        role: str | None = None,
+        max_results: int = 20,
+        refresh: bool = False,
+    ) -> CallToolResult:
+        try:
+            return _ok_text(
+                await mgr.find(
+                    session_id=session_id,
+                    query=query,
+                    role=role,
+                    max_results=max_results,
+                    refresh=refresh,
+                )
+            )
+        except Exception as exc:  # noqa: BLE001
+            return _error_result(exc)
+
+    @server.tool(
+        name="wait_for",
+        description=(
+            "Poll session state up to timeout_ms (100..30000 ms) until condition "
+            "('element_present', 'element_gone', 'text_contains', or 'url_contains') matches."
+        ),
+        annotations=ToolAnnotations(
+            title="Wait For UI Condition",
+            readOnlyHint=True,
+            destructiveHint=False,
+            idempotentHint=False,
+            openWorldHint=False,
+        ),
+    )
+    async def wait_for(
+        session_id: str,
+        condition: Literal["element_present", "element_gone", "text_contains", "url_contains"],
+        value: str,
+        role: str | None = None,
+        timeout_ms: int = 5000,
+        poll_interval_ms: int = 200,
+    ) -> CallToolResult:
+        try:
+            return _ok_text(
+                await mgr.wait_for(
+                    session_id=session_id,
+                    condition=condition,
+                    value=value,
+                    role=role,
+                    timeout_ms=timeout_ms,
+                    poll_interval_ms=poll_interval_ms,
+                )
+            )
         except Exception as exc:  # noqa: BLE001
             return _error_result(exc)
 
@@ -495,7 +569,7 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         name="act",
         description=(
             "Run targeted freshness validation and execute click/type/focus/drag on element_id. "
-            "For drag, supply target_element_id or to_x/to_y. Fails with StaleElementError if moved >2 px, occluded, disabled, removed, or stale revision."
+            "Set auto_discover=True to bundle the updated line_map cleanly in the same round trip."
         ),
         annotations=ToolAnnotations(
             title="Execute Element Action",
@@ -515,21 +589,62 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         target_element_id: str | None = None,
         to_x: float | None = None,
         to_y: float | None = None,
+        auto_discover: bool = False,
     ) -> CallToolResult:
         try:
-            return _ok_text(
-                await mgr.act(
-                    session_id=session_id,
-                    element_id=element_id,
-                    action=action,
-                    value=value,
-                    revision=revision,
-                    clear=clear,
-                    target_element_id=target_element_id,
-                    to_x=to_x,
-                    to_y=to_y,
-                )
+            res = await mgr.act(
+                session_id=session_id,
+                element_id=element_id,
+                action=action,
+                value=value,
+                revision=revision,
+                clear=clear,
+                target_element_id=target_element_id,
+                to_x=to_x,
+                to_y=to_y,
+                auto_discover=auto_discover,
             )
+            if "discovery" in res:
+                return _discovery_result(res, extra_meta={"session_id": session_id, **res})
+            return _ok_text(res)
+        except Exception as exc:  # noqa: BLE001
+            return _error_result(exc)
+
+    @server.tool(
+        name="act_batch",
+        description=(
+            "Execute up to 25 sequential verified actions (click/type/focus/drag/press_key/wait_ms) "
+            "inside one session worker call (fail-fast on error, optional auto_discover=True)."
+        ),
+        annotations=ToolAnnotations(
+            title="Execute Batched Actions",
+            readOnlyHint=False,
+            destructiveHint=False,
+            idempotentHint=False,
+            openWorldHint=True,
+        ),
+    )
+    async def act_batch(
+        session_id: str,
+        steps: list[dict[str, Any]],
+        revision: int | None = None,
+        auto_discover: bool = False,
+    ) -> CallToolResult:
+        try:
+            res = await mgr.act_batch(
+                session_id=session_id,
+                steps=steps,
+                revision=revision,
+                auto_discover=auto_discover,
+            )
+            if not res.get("ok"):
+                return CallToolResult(
+                    content=[TextContent(type="text", text=_json_dumps(res))],
+                    isError=True,
+                )
+            if "discovery" in res:
+                return _discovery_result(res, extra_meta={"session_id": session_id, **res})
+            return _ok_text(res)
         except Exception as exc:  # noqa: BLE001
             return _error_result(exc)
 
@@ -605,9 +720,15 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         dx: int = 0,
         x: int | None = None,
         y: int | None = None,
+        auto_discover: bool = False,
     ) -> CallToolResult:
         try:
-            return _ok_text(await mgr.scroll(session_id=session_id, dy=dy, dx=dx, x=x, y=y))
+            res = await mgr.scroll(
+                session_id=session_id, dy=dy, dx=dx, x=x, y=y, auto_discover=auto_discover
+            )
+            if "discovery" in res:
+                return _discovery_result(res, extra_meta={"session_id": session_id, **res})
+            return _ok_text(res)
         except Exception as exc:  # noqa: BLE001
             return _error_result(exc)
 
@@ -630,9 +751,15 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         key: str | None = None,
         keys: list[str] | None = None,
         delay_ms: int = 15,
+        auto_discover: bool = False,
     ) -> CallToolResult:
         try:
-            return _ok_text(await mgr.press_key(session_id=session_id, key=key, keys=keys, delay_ms=delay_ms))
+            res = await mgr.press_key(
+                session_id=session_id, key=key, keys=keys, delay_ms=delay_ms, auto_discover=auto_discover
+            )
+            if "discovery" in res:
+                return _discovery_result(res, extra_meta={"session_id": session_id, **res})
+            return _ok_text(res)
         except Exception as exc:  # noqa: BLE001
             return _error_result(exc)
 
@@ -656,9 +783,15 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         y: int,
         button: Literal["left", "right", "middle"] = "left",
         clicks: int = 1,
+        auto_discover: bool = False,
     ) -> CallToolResult:
         try:
-            return _ok_text(await mgr.click_at(session_id=session_id, x=x, y=y, button=button, clicks=clicks))
+            res = await mgr.click_at(
+                session_id=session_id, x=x, y=y, button=button, clicks=clicks, auto_discover=auto_discover
+            )
+            if "discovery" in res:
+                return _discovery_result(res, extra_meta={"session_id": session_id, **res})
+            return _ok_text(res)
         except Exception as exc:  # noqa: BLE001
             return _error_result(exc)
 
@@ -704,8 +837,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         name="type_text",
         description=(
             "Type text into the currently focused element of the active foreground session "
-            "(up to 1000 characters, supporting newlines and optional press_enter; input_mode='unicode' default "
-            "or 'vk_scan' for desktop/modal widgets) without needing a UIA element_id."
+            "(up to 1000 chars for unicode/vk_scan or 10000 for clipboard paste; input_mode='unicode' default, "
+            "'vk_scan', or 'clipboard' with clipboard restore) without needing a UIA element_id."
         ),
         annotations=ToolAnnotations(
             title="Type Text",
@@ -719,7 +852,7 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         session_id: str,
         text: str,
         press_enter: bool = False,
-        input_mode: Literal["unicode", "vk_scan"] = "unicode",
+        input_mode: Literal["unicode", "vk_scan", "clipboard"] = "unicode",
     ) -> CallToolResult:
         try:
             return _ok_text(

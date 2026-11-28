@@ -46,6 +46,23 @@ def _resolve_direct_ws(direct_ws=None) -> bool:
     return raw in ("1", "true", "yes", "on")
 
 
+def resolve_cdp_pipe_enabled(pipe: bool | None = None) -> bool:
+    """Return True when opt-in '--remote-debugging-pipe' Chrome launch flag is requested."""
+    if pipe is not None:
+        return bool(pipe)
+    return os.environ.get("CUL_MCP_CDP_PIPE", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def format_cdp_connect_error(connect_url: str, exc: BaseException) -> str:
+    """Attach Chrome 136/144+ remote-debugging remediation tips to CDP connection failures."""
+    return (
+        f"Failed to connect to CDP endpoint {connect_url!r}: {exc}. "
+        "Note: Chrome 136/144+ refuses --remote-debugging-port on the default profile; "
+        "relaunch Chrome with an explicit --user-data-dir=<dir> --remote-debugging-port=9222, "
+        "or enable local debugging at chrome://inspect/#remote-debugging."
+    )
+
+
 def _page_ws_url_from_target(pw_cdp, connect_url, debug_port):
     """Derive exact page-level CDP WebSocket URL for the active tab."""
     if websockets is None:

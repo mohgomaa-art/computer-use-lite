@@ -447,7 +447,8 @@ class SessionManager:
         export_crops: bool = True,
         include_blind_images: bool = True,
         include_static_text: bool = False,
-        skip_unchanged_images: bool = False,
+        skip_unchanged_images: bool = True,
+        mode: str = "full",
         worker: _SessionWorker | None = None,
     ) -> dict:
         line_map = api.discover_interactables(
@@ -455,6 +456,7 @@ class SessionManager:
             max_elements=max_elements,
             filter_query=filter_query,
             include_static_text=include_static_text,
+            mode=mode,
         )
         images = []
         image_hashes: list[tuple[tuple, str]] = []
@@ -534,6 +536,13 @@ class SessionManager:
 
     @staticmethod
     def _attach_tab_delta(payload: dict, sess) -> None:
+        if hasattr(sess, "consume_dialogs"):
+            try:
+                dlgs = sess.consume_dialogs()
+                if dlgs:
+                    payload["dialogs"] = dlgs
+            except Exception:
+                pass
         if not hasattr(sess, "consume_new_tabs"):
             return
         try:
@@ -554,6 +563,7 @@ class SessionManager:
         height: int = 720,
         auto_discover: bool = True,
         show_cursor: bool | None = None,
+        user_data_dir: str | None = None,
     ) -> dict:
         safe_url = validate_navigation_url(url)
         if not (200 <= int(width) <= 3840 and 200 <= int(height) <= 2160):
@@ -567,6 +577,7 @@ class SessionManager:
                 viewport=(int(width), int(height)),
                 show_cursor=show_cursor,
                 url_validator=validate_navigation_url,
+                user_data_dir=user_data_dir,
             )
 
         worker = await asyncio.to_thread(lambda: _SessionWorker(sid, "browser", safe_url, factory))
@@ -744,7 +755,8 @@ class SessionManager:
         export_crops: bool = True,
         include_blind_images: bool = True,
         include_static_text: bool = False,
-        skip_unchanged_images: bool = False,
+        skip_unchanged_images: bool = True,
+        mode: str = "full",
     ) -> dict:
         worker = self._get_worker(session_id)
         bounded_max = max(1, min(int(max_elements), 300))
@@ -760,6 +772,7 @@ class SessionManager:
                     include_blind_images=include_blind_images,
                     include_static_text=include_static_text,
                     skip_unchanged_images=skip_unchanged_images,
+                    mode=mode,
                     worker=worker,
                 ),
             )
@@ -768,6 +781,44 @@ class SessionManager:
             return out
 
         return await worker.call(op, timeout=45.0)
+
+    async def find(
+        self,
+        session_id: str,
+        query: str,
+        role: str | None = None,
+        max_results: int = 20,
+        refresh: bool = False,
+    ) -> dict:
+        worker = self._get_worker(session_id)
+
+        def op(_sess, api: Api) -> dict:
+            return api.find(query=query, role=role, max_results=max_results, refresh=refresh)
+
+        return await worker.call(op, timeout=25.0)
+
+    async def wait_for(
+        self,
+        session_id: str,
+        condition: str,
+        value: str,
+        role: str | None = None,
+        timeout_ms: int = 5000,
+        poll_interval_ms: int = 200,
+    ) -> dict:
+        worker = self._get_worker(session_id)
+        budget_s = max(0.1, min(int(timeout_ms), 30000) / 1000.0)
+
+        def op(_sess, api: Api) -> dict:
+            return api.wait_for(
+                condition=condition,
+                value=value,
+                role=role,
+                timeout_ms=timeout_ms,
+                poll_interval_ms=poll_interval_ms,
+            )
+
+        return await worker.call(op, timeout=budget_s + 5.0)
 
     async def inspect(self, session_id: str, element_id: str) -> dict:
         worker = self._get_worker(session_id)
@@ -788,6 +839,7 @@ class SessionManager:
         target_element_id: str | None = None,
         to_x: float | None = None,
         to_y: float | None = None,
+        auto_discover: bool = False,
     ) -> dict:
         if action not in ("click", "type", "focus", "drag"):
             raise ValueError(f"Unsupported action {action!r}; choose click, type, focus, or drag.")
@@ -810,9 +862,103 @@ class SessionManager:
             )
             self._attach_tab_delta(res, sess)
             self._sync_browser_target(worker, sess)
+            if auto_discover:
+                res["discovery"] = self._discover_inside_worker(api, worker=worker)
             return res
 
         return await worker.call(op, timeout=30.0)
+
+    async def act_batch(
+        self,
+        session_id: str,
+        steps: list[dict],
+        revision: int | None = None,
+        auto_discover: bool = False,
+    ) -> dict:
+        if not isinstance(steps, list) or not steps:
+            raise ValueError("steps must be a non-empty list of action objects.")
+        if len(steps) > 25:
+            raise ValueError("steps batch exceeds 25 operations.")
+        for idx, step in enumerate(steps):
+            if not isinstance(step, dict):
+                raise ValueError(f"step[{idx}] must be an object.")
+            act_name = step.get("action")
+            if act_name in ("click", "type", "focus", "drag"):
+                if not isinstance(step.get("element_id"), str) or not step["element_id"].strip():
+                    raise ValueError(f"step[{idx}] action {act_name!r} requires element_id.")
+            elif act_name == "press_key":
+                if not step.get("key") and not step.get("keys"):
+                    raise ValueError(f"step[{idx}] action 'press_key' requires key or keys.")
+            elif act_name == "wait_ms":
+                ms_val = int(step.get("ms", 0))
+                if ms_val < 0 or ms_val > 10000:
+                    raise ValueError(f"step[{idx}] wait_ms ms={ms_val} out of range 0..10000.")
+            else:
+                raise ValueError(
+                    f"step[{idx}] unsupported action {act_name!r}; "
+                    "choose 'click', 'type', 'focus', 'drag', 'press_key', or 'wait_ms'."
+                )
+        worker = self._get_worker(session_id)
+
+        def op(sess, api: Api) -> dict:
+            results = []
+            cur_rev = api.resolver.revision if revision is None else int(revision)
+            for idx, step in enumerate(steps):
+                act_name = step["action"]
+                try:
+                    if act_name in ("click", "type", "focus", "drag"):
+                        eff_val: object = step.get("value")
+                        if act_name == "drag":
+                            eff_val = {
+                                "target_element_id": step.get("target_element_id"),
+                                "to_x": step.get("to_x"),
+                                "to_y": step.get("to_y"),
+                            }
+                        step_res = api.execute_action(
+                            step["element_id"],
+                            act_name,
+                            value=eff_val,
+                            revision=cur_rev,
+                            clear=bool(step.get("clear", True)),
+                        )
+                        cur_rev = step_res["revision"]
+                    elif act_name == "press_key":
+                        if step.get("keys") is not None:
+                            info = sess.press_keys(step["keys"], delay_ms=int(step.get("delay_ms", 15)))
+                        else:
+                            info = sess.press_key(step["key"])
+                        cur_rev = api.invalidate_revision(f"batch:{act_name}")
+                        step_res = {"ok": True, "action": act_name, **info, "revision": cur_rev}
+                    else:
+                        ms = max(0, min(int(step.get("ms", 0)), 10000))
+                        time.sleep(ms / 1000.0)
+                        step_res = {"ok": True, "action": "wait_ms", "ms": ms, "revision": cur_rev}
+                    results.append(step_res)
+                except Exception as exc:  # noqa: BLE001
+                    return {
+                        "ok": False,
+                        "completed": len(results),
+                        "total": len(steps),
+                        "failed_index": idx,
+                        "error_type": type(exc).__name__,
+                        "error": str(exc),
+                        "results": results,
+                        "revision": api.resolver.revision,
+                    }
+            payload = {
+                "ok": True,
+                "completed": len(results),
+                "total": len(steps),
+                "results": results,
+                "revision": api.resolver.revision,
+            }
+            self._attach_tab_delta(payload, sess)
+            self._sync_browser_target(worker, sess)
+            if auto_discover:
+                payload["discovery"] = self._discover_inside_worker(api, worker=worker)
+            return payload
+
+        return await worker.call(op, timeout=60.0)
 
     async def hover(self, session_id: str, element_id: str, wait_ms: int = 350) -> dict:
         bounded_wait = max(0, min(int(wait_ms), 5000))
@@ -887,13 +1033,17 @@ class SessionManager:
         dx: int = 0,
         x: int | None = None,
         y: int | None = None,
+        auto_discover: bool = False,
     ) -> dict:
         worker = self._get_worker(session_id)
 
         def op(sess, api: Api) -> dict:
             info = sess.scroll(dx=int(dx), dy=int(dy), x=x, y=y)
             new_rev = api.invalidate_revision("scroll", detail=f"{dx},{dy}")
-            return {"ok": True, **info, "revision": new_rev}
+            res = {"ok": True, **info, "revision": new_rev}
+            if auto_discover:
+                res["discovery"] = self._discover_inside_worker(api, worker=worker)
+            return res
 
         return await worker.call(op, timeout=20.0)
 
@@ -903,6 +1053,7 @@ class SessionManager:
         key: str | None = None,
         keys: list[str] | None = None,
         delay_ms: int = 15,
+        auto_discover: bool = False,
     ) -> dict:
         if (key is None) == (keys is None):
             raise ValueError("Specify either key (str) or keys (non-empty list[str]), not both or neither.")
@@ -921,6 +1072,8 @@ class SessionManager:
             res = {"ok": True, **info, "revision": new_rev}
             self._attach_tab_delta(res, sess)
             self._sync_browser_target(worker, sess)
+            if auto_discover:
+                res["discovery"] = self._discover_inside_worker(api, worker=worker)
             return res
 
         timeout = (
@@ -937,6 +1090,7 @@ class SessionManager:
         y: int,
         button: str = "left",
         clicks: int = 1,
+        auto_discover: bool = False,
     ) -> dict:
         worker = self._get_worker(session_id)
 
@@ -946,6 +1100,8 @@ class SessionManager:
             res = {"ok": True, **info, "revision": new_rev}
             self._attach_tab_delta(res, sess)
             self._sync_browser_target(worker, sess)
+            if auto_discover:
+                res["discovery"] = self._discover_inside_worker(api, worker=worker)
             return res
 
         return await worker.call(op, timeout=20.0)
