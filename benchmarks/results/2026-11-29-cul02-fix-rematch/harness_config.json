@@ -1,0 +1,55 @@
+{
+  "benchmark_id": "2026-11-29-cul02-fix-rematch",
+  "date": "2026-11-29",
+  "host_os": "Windows 11",
+  "python_version": "3.12.10",
+  "node_version": "v24.21.0",
+  "playwright_python_version": "1.64.0",
+  "codex_cli_version": "0.166.0",
+  "requested_model": "gpt-6.1-sol",
+  "model_provider": "OpenAI (custom Responses API base_url)",
+  "model_reasoning_effort": "high",
+  "playwright_mcp_package": "@playwright/mcp@0.0.86",
+  "commits": {
+    "target_cul02_default": "6cbc837d1f98b2e6cfade14f1ded5acefc3d533a",
+    "old_benchmark_armB": "fdc92d9ae6af00ebc38d3574501331bcfe90c2b6",
+    "prior_hardened_benchmark_armC": "1f3976f73080e566ead1c0501129b258f62d18d6",
+    "prior_rematch_armC": "333c25785669bddf9624e9bb45a84b9783784be4"
+  },
+  "seed": 2040777688,
+  "max_steps": 30,
+  "timeout_s": 180,
+  "spend_cap_usd": 25.0,
+  "viewport": [
+    1280,
+    720
+  ],
+  "headless": true,
+  "pilot_tasks": [
+    "b01_order_form",
+    "b04_dynamic_drawer"
+  ],
+  "pilot_reps": 1,
+  "scored_reps_per_task": 3,
+  "arms": [
+    "armA",
+    "armB",
+    "armC"
+  ],
+  "cul02_opt_in_flags": {
+    "CUL_ENABLE_REPLAY": false,
+    "CUL_ENABLE_CRAWLER": false,
+    "CUL_ENABLE_JS_QUERY": false,
+    "CUL_ENABLE_RUN_JS": false,
+    "CUL_ENABLE_VERBS": false,
+    "CUL_EXPOSE_LEGACY_DISCOVER": false
+  },
+  "prompt_template": "Complete this browser task. Use only the MCP server registered for this arm. Do not use shell or any other tools.\nThe task page is already open in the harness browser context.\nTask URL: {{TASK_URL}}\nGoal: {{GOAL}}\nStop after attempting the task.",
+  "paths": {
+    "target_repo": "<repo>",
+    "old_worktree": "<old_worktree>",
+    "temp_cwd_root": "<temp>/cul_codex_mcp_benchmark/2026-11-29-cul02-fix-rematch",
+    "temp_profile_root": "<temp>/cul_codex_mcp_profiles/2026-11-29-cul02-fix-rematch",
+    "codex_home_root": "<localappdata>/CodexBenchmark/2026-11-29-cul02-fix-rematch"
+  }
+}

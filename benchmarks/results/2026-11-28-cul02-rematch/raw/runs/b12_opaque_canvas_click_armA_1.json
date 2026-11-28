@@ -1,0 +1,111 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b12_opaque_canvas_click_armA_1",
+  "task": "b12_opaque_canvas_click",
+  "arm": "armA",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 24748.84,
+  "codex_wall_ms": 23930.57,
+  "steps": 2,
+  "tool_calls": 2,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 4,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18798,
+      "cached_input_tokens": 15872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 63,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18861
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 31492,
+      "cached_input_tokens": 18688,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 61,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31553
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 32826,
+      "cached_input_tokens": 31360,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 46,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 32872
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 32939,
+      "cached_input_tokens": 27322,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 13,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 32952
+    }
+  ],
+  "input_tokens": 116055,
+  "cached_input_tokens": 93242,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 183,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 116238,
+  "provider_cost_usd": 0.05678,
+  "provider_balance_after_usd": 750.5462855,
+  "provider_total_cost_after_usd": 49.453714500000004,
+  "tool_call_breakdown": {
+    "browser_take_screenshot": 1,
+    "browser_run_code_unsafe": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_take_screenshot",
+      "status": "completed",
+      "arguments": {
+        "scale": "css"
+      },
+      "obs_chars": 383,
+      "obs_bytes": 383,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 11160,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_run_code_unsafe",
+      "status": "completed",
+      "arguments": {
+        "code": "async (page) => { await page.mouse.click(199, 271); }"
+      },
+      "obs_chars": 102,
+      "obs_bytes": 102,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b12_opaque_canvas_click_armA_1.jsonl",
+  "stderr_log": "raw/transcripts/b12_opaque_canvas_click_armA_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b12_opaque_canvas_click_armA_1.json",
+  "prompt_sha256": "778714cbb56a37e0c3ba6762ae90dae72cd11fb3379d4037bfe439ac72479b59"
+}

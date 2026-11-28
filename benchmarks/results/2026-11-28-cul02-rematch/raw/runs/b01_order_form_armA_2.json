@@ -1,0 +1,137 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b01_order_form_armA_2",
+  "task": "b01_order_form",
+  "arm": "armA",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 23224.21,
+  "codex_wall_ms": 22549.6,
+  "steps": 3,
+  "tool_calls": 3,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 4,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18801,
+      "cached_input_tokens": 15872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 61,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18862
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 28619,
+      "cached_input_tokens": 15872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 23,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 28642
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 28786,
+      "cached_input_tokens": 24044,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 90,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 28876
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 29066,
+      "cached_input_tokens": 24049,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 16,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29082
+    }
+  ],
+  "input_tokens": 105272,
+  "cached_input_tokens": 79837,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 190,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 105462,
+  "provider_cost_usd": 0.060754,
+  "provider_balance_after_usd": 757.8804391,
+  "provider_total_cost_after_usd": 42.119560899999996,
+  "tool_call_breakdown": {
+    "browser_snapshot": 1,
+    "browser_fill_form": 1,
+    "browser_click": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_snapshot",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 283,
+      "obs_bytes": 283,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_fill_form",
+      "status": "completed",
+      "arguments": {
+        "fields": [
+          {
+            "name": "Customer Name",
+            "target": "e3",
+            "type": "textbox",
+            "value": "Alice"
+          },
+          {
+            "name": "Order Code",
+            "target": "e4",
+            "type": "textbox",
+            "value": "ORD-77"
+          }
+        ]
+      },
+      "obs_chars": 179,
+      "obs_bytes": 179,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e5",
+        "element": "Place Order"
+      },
+      "obs_chars": 228,
+      "obs_bytes": 228,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b01_order_form_armA_2.jsonl",
+  "stderr_log": "raw/transcripts/b01_order_form_armA_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b01_order_form_armA_2.json",
+  "prompt_sha256": "c3394b142f93ada8ef82a529ac31ee989310e92d17783938e098a1b70234975b"
+}

@@ -1,0 +1,159 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b10_hover_reveal_menu_armB_3",
+  "task": "b10_hover_reveal_menu",
+  "arm": "armB",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 31780.95,
+  "codex_wall_ms": 31054.76,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18804,
+      "cached_input_tokens": 15872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 61,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18865
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 26009,
+      "cached_input_tokens": 18688,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 26031
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 26145,
+      "cached_input_tokens": 21890,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 61,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 26206
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 27442,
+      "cached_input_tokens": 22961,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 67,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 27509
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 27601,
+      "cached_input_tokens": 23682,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 40,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 27641
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 27787,
+      "cached_input_tokens": 22831,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 24,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 27811
+    }
+  ],
+  "input_tokens": 153788,
+  "cached_input_tokens": 125924,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 275,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 154063,
+  "provider_cost_usd": 0.07107,
+  "provider_balance_after_usd": 756.0409896,
+  "provider_total_cost_after_usd": 43.9590104,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "hover": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 226,
+      "obs_bytes": 226,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1"
+      },
+      "obs_chars": 255,
+      "obs_bytes": 255,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 10328,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "hover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1"
+      },
+      "obs_chars": 178,
+      "obs_bytes": 178,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "action": "click",
+        "revision": 3
+      },
+      "obs_chars": 320,
+      "obs_bytes": 320,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b10_hover_reveal_menu_armB_3.jsonl",
+  "stderr_log": "raw/transcripts/b10_hover_reveal_menu_armB_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b10_hover_reveal_menu_armB_3.json",
+  "prompt_sha256": "d72ec9489714d4a5a2f5b97d43e158cde19e29c65522087f4d3bee87b82a9829"
+}

@@ -1,0 +1,14 @@
+{
+  "protocol_sha256": "d070a2ac3b8b5318223ef1c3c8fde5757900caf64f98df36617f3e5c3bd44c19",
+  "pilot_runs": 6,
+  "pilot_successes": 6,
+  "pilot_actual_cost_usd": 0.654101,
+  "cumulative_spend_since_baseline_usd": 0.654101,
+  "pilot_mean_cost_per_run_usd": 0.109017,
+  "projected_108_scored_cost_usd": 11.7738,
+  "projected_total_session_cost_usd": 12.4279,
+  "spend_cap_usd": 35.0,
+  "exceeds_cap": false,
+  "armD_diff_calls_observed": 0,
+  "armE_batch_calls_observed": 0
+}

@@ -72,7 +72,12 @@ Note on `clear=False`: `Api.execute_action(..., "type", clear=False)` forwards `
    - `blind_gap.capture_desktop_region` uses `PrintWindow` (with horizontal mirroring for `WS_EX_LAYOUTRTL` windows) before screen fallback when occluded/non-foreground (dark WinUI Mica backdrops / un-mirrored UWP frames remain documented caveats).
 3. **Overlay & Cursor Physics (`cursor_overlay.py`, `desktop_cursor_overlay.py`, `takeover_guard.py`)**:
    - Controlled via `CUL_AGENT_CURSOR` and `CUL_AGENT_CURSOR_GLIDE_MS` (`0` when headless, `140` default headful), plus `CUL_TAKEOVER_GLOW=1` for desktop interruption glow + `Esc` hotkey guard.
-4. **Full Action Redaction (`TaskState`, `state.py`)**:
+4. **Unified Observation, Safe Replay, Passive Crawler & Gated JS (`observation.py`, `safe_replay.py`, `passive_crawler.py`, `js_runner.py`)**:
+   - `observation.compose_observation()` attaches read-only sonar alerts/validation signals and monotonic SHA-256 `obs_seq` / `obs_hash` / `prev_obs_hash` integrity records (`verify_observation_chain`) over `page_state_hash` across full-catalog turns; `filter_catalog_elements` and `prune_page_text` conservatively strip hidden/decorative noise without stripping confirmations, errors, totals, or alerts.
+   - `safe_replay.ReplayStore` and `SessionManager.replay_workflow()` remain opt-in (`CUL_ENABLE_REPLAY=1`), origin-scoped, semantic `(role, name, frame_scope)` keyed, secret-redacted (`secret://`), confirmation-gated (`requires_confirmation: True`, never bypassing `confirm=True`), and hash-chain audited (`replay=True`, `replay_confirm_gate`, `replay_fallback`).
+   - `passive_crawler.PassiveCrawler` (`CUL_ENABLE_CRAWLER=1`, default OFF, zero extra tools) issues cookie-less read-only HTTP GETs only, enforces same-origin + allowlist + mutation/auth URL blocks + depth/rate/concurrency/byte bounds under `SafetyPolicy` + `passive_prefetch` audit logging, skips JS-only/auth pages, and surfaces non-navigating `LIKELY_NEXT` hints in `observation`.
+   - `js_runner` (`CUL_ENABLE_JS_QUERY=1` for `js_query`, `CUL_ENABLE_RUN_JS=1` for `run_js`, both default OFF; **opt-in, audited, not policy-proof**) guards read-only JS via static check + runtime backstop (`js_query`) and `SafetyPolicy` `confirm=True` gating + `session_id`/`operation_id`/`code_sha256` redacted audit logging (`run_js`).
+5. **Full Action Redaction (`TaskState`, `state.py`)**:
    - Word/camelCase-boundary `is_sensitive_name` detection plus `sanitize_ui_text` protocol delimiting; `TaskState.record_action()` strips plaintext `value` and stores `hmac:<16hex>` via per-process ephemeral HMAC-SHA256 for secrets.
 
 ---
@@ -91,6 +96,9 @@ Note on `clear=False`: `Api.execute_action(..., "type", clear=False)` forwards `
 | `CUL_ALLOW_SYSTEM_SHORTCUTS=1` | Allow blocked OS keys/hotkeys (`Win`, `Meta`, `Alt+Tab`, `Alt+F4`, `Ctrl+Esc`, `Ctrl+Alt+Del`, etc.) |
 | `CUL_DESKTOP_ALLOW_SENSITIVE=1` / `CUL_DESKTOP_ALLOW_PROCESSES` | Override sensitive desktop app blocklist globally or per comma-separated process list |
 | `CUL_SKIP_DESKTOP=1` | Skip `@pytest.mark.windows_desktop` tests (for CI or non-interactive desktops) |
+| `CUL_ENABLE_REPLAY=1` / `CUL_REPLAY_STORE_PATH` | Opt-in semantic workflow replay (`replay_memory` MCP tool + CLI) and store JSON path (default OFF) |
+| `CUL_ENABLE_CRAWLER=1` / `CUL_CRAWLER_*` | Opt-in read-only background link prefetcher (`passive_crawler.py`, default OFF; zero auto-navigation, bounded rate/depth/bytes) |
+| `CUL_ENABLE_JS_QUERY=1` / `CUL_ENABLE_RUN_JS=1` | Opt-in two-tier JS execution (`js_runner.py`, default OFF; **opt-in, audited, not policy-proof** — static+runtime read-only check on `js_query`, `confirm=True` gate on unprovable `run_js`) |
 | `COMPUTER_USE_LITE_STATE_PATH` | Override default `TaskState` JSON output path |
 
 Run from the repository root (`computer-use-lite/`):

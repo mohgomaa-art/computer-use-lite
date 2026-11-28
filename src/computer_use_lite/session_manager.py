@@ -15,25 +15,28 @@
 """Thread-safe, per-session isolated worker manager for Computer Use Lite MCP."""
 import asyncio
 import atexit
-import collections
-from concurrent.futures import Future
 import ctypes
 from ctypes import wintypes
 import hashlib
-import ipaddress
 import os
 from pathlib import Path
-import socket
 import sys
-import tempfile
 import threading
 import time
-from urllib.parse import urlparse
 
-from . import safety_policy, snapshot, state
+from . import js_runner, passive_crawler, safe_replay, safety_policy, snapshot, state
 from .api import Api
 from .browser_cdp import BrowserSession
+from .network_policy import _NAT64_NETWORKS, _is_disallowed_ip, validate_navigation_url
+from .resolver import StaleElementError
 from .secrets_store import SecretStore
+from .session_worker import (
+    _STOP,
+    AmbiguousSessionError,
+    SessionLimitError,
+    SessionNotFoundError,
+    _SessionWorker,
+)
 from .takeover_guard import CursorCoordinator
 
 DesktopSession = None
@@ -50,283 +53,12 @@ def _resolve_desktop_attr(local_val, attr_name: str):
 
 MAX_SESSIONS = 16
 MAX_INLINE_BLIND_IMAGES = 4
-_DEFAULT_ALLOWED_SCHEMES = frozenset({"http", "https"})
-_STOP = object()
 
 
-class SessionNotFoundError(KeyError):
-    """Raised when a caller references an unknown or closed session_id."""
+from contextlib import contextmanager
+from contextvars import ContextVar
 
-
-class SessionLimitError(RuntimeError):
-    """Raised when active MCP sessions hit MAX_SESSIONS."""
-
-
-_NAT64_NETWORKS = (
-    ipaddress.IPv6Network("64:ff9b::/96"),
-    ipaddress.IPv6Network("64:ff9b:1::/48"),
-)
-
-
-def _is_disallowed_ip(ip_obj) -> bool:
-    if isinstance(ip_obj, ipaddress.IPv6Address):
-        if ip_obj.ipv4_mapped is not None and _is_disallowed_ip(ip_obj.ipv4_mapped):
-            return True
-        if ip_obj.sixtofour is not None and _is_disallowed_ip(ip_obj.sixtofour):
-            return True
-        if ip_obj.teredo is not None:
-            srv_ip, client_ip = ip_obj.teredo
-            if _is_disallowed_ip(srv_ip) or _is_disallowed_ip(client_ip):
-                return True
-        if any(ip_obj in net for net in _NAT64_NETWORKS):
-            embedded = ipaddress.IPv4Address(int(ip_obj) & 0xFFFFFFFF)
-            if _is_disallowed_ip(embedded):
-                return True
-    return bool(
-        ip_obj.is_private
-        or ip_obj.is_loopback
-        or ip_obj.is_link_local
-        or ip_obj.is_multicast
-        or ip_obj.is_reserved
-        or ip_obj.is_unspecified
-        or not ip_obj.is_global
-    )
-
-
-def validate_navigation_url(url: str) -> str:
-    """Validate target URL against scheme & IP/DNS SSRF policy before Chromium connects.
-
-    Note: pre-connection URL/redirect checks do not guarantee OS-level DNS-rebinding
-    TOCTOU immunity between Python resolution and Chromium's socket connection.
-    """
-    from urllib.parse import unquote
-    if not isinstance(url, str) or not url.strip():
-        raise ValueError("URL must be a non-empty string")
-    cleaned = url.strip()
-    if len(cleaned) > 4096 or any(ord(c) < 32 for c in cleaned):
-        raise ValueError("URL contains control characters or exceeds length limit")
-    parsed = urlparse(cleaned)
-    scheme = (parsed.scheme or "").lower()
-    if scheme == "file":
-        if os.environ.get("CUL_MCP_ALLOW_FILE_URLS") == "1":
-            file_host = unquote((parsed.hostname or "").strip()).lower()
-            if file_host not in ("", "localhost"):
-                raise PermissionError(
-                    f"Blocked remote file/UNC host {file_host!r} (SMB credential leak risk)."
-                )
-            return cleaned
-        raise PermissionError(
-            "Blocked URL scheme 'file': only http:// and https:// URLs are permitted "
-            "(set CUL_MCP_ALLOW_FILE_URLS=1 to allow local files)."
-        )
-    if scheme not in _DEFAULT_ALLOWED_SCHEMES:
-        raise PermissionError(
-            f"Blocked URL scheme {scheme!r}: only http:// and https:// URLs are permitted."
-        )
-    if not parsed.netloc or not parsed.hostname:
-        raise ValueError(f"URL is missing host/netloc: {cleaned!r}")
-
-    if os.environ.get("CUL_MCP_ALLOW_PRIVATE_URLS") != "1":
-        raw_host = unquote(parsed.hostname).strip().rstrip(".").lower()
-        host = raw_host.split("%", 1)[0]
-        if not host:
-            raise ValueError(f"URL is missing host/netloc: {cleaned!r}")
-        if (
-            host == "localhost"
-            or host.endswith(".localhost")
-            or host.endswith(".local")
-            or host == "metadata.google.internal"
-        ):
-            raise PermissionError(
-                f"Blocked loopback/local navigation host {host!r} "
-                "(set CUL_MCP_ALLOW_PRIVATE_URLS=1 to allow private URLs)."
-            )
-        ip_literal = None
-        try:
-            ip_literal = ipaddress.ip_address(host)
-        except ValueError:
-            if hasattr(socket, "inet_aton"):
-                try:
-                    ip_literal = ipaddress.IPv4Address(socket.inet_aton(host))
-                except OSError:
-                    ip_literal = None
-        if ip_literal is not None:
-            if _is_disallowed_ip(ip_literal):
-                raise PermissionError(
-                    f"Blocked private/loopback/link-local IP {str(ip_literal)!r} "
-                    "(set CUL_MCP_ALLOW_PRIVATE_URLS=1 to allow private URLs)."
-                )
-        else:
-            try:
-                infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-            except socket.gaierror as exc:
-                raise PermissionError(
-                    f"Blocked navigation to unresolved host {host!r}: DNS lookup failed ({exc}); "
-                    "fail-closed SSRF protection (set CUL_MCP_ALLOW_PRIVATE_URLS=1 to override)."
-                ) from exc
-            if not infos:
-                raise PermissionError(
-                    f"Blocked navigation to unresolved host {host!r}: DNS returned no addresses; "
-                    "fail-closed SSRF protection (set CUL_MCP_ALLOW_PRIVATE_URLS=1 to override)."
-                )
-            for _fam, _type, _proto, _canon, sockaddr in infos:
-                addr_str = sockaddr[0].split("%", 1)[0]
-                try:
-                    resolved_ip = ipaddress.ip_address(addr_str)
-                except ValueError:
-                    continue
-                if _is_disallowed_ip(resolved_ip):
-                    raise PermissionError(
-                        f"Blocked resolved private/loopback/link-local host {host!r} -> {addr_str!r} "
-                        "(set CUL_MCP_ALLOW_PRIVATE_URLS=1 to allow private URLs)."
-                    )
-    safety_policy.validate_allowed_domain(cleaned)
-    return cleaned
-
-
-class _SessionWorker:
-    """Single-thread FIFO executor pinning one Session + Api pair to a dedicated OS thread."""
-
-    def __init__(self, session_id: str, kind: str, target_summary: str, factory):
-        self.session_id = session_id
-        self.kind = kind
-        self.target_summary = target_summary
-        self.tab_count = 1 if kind == "browser" else 0
-        self.active_tab_index = 0
-        self.last_image_hashes: list[tuple[tuple, str]] | None = None
-        self.created_at = time.time()
-        self.last_used_at = time.monotonic()
-        self._tmp_dir = tempfile.TemporaryDirectory(prefix=f"cul_mcp_{session_id}_")
-        root = Path(self._tmp_dir.name)
-        self._state_path = root / "task_state.json"
-        self._crops_dir = root / "crops"
-        self._crops_dir.mkdir(parents=True, exist_ok=True)
-
-        self._cv = threading.Condition()
-        self._queue: collections.deque[tuple[object, Future | None]] = collections.deque()
-        self._stop_flag = False
-        self._closed = False
-        self._init_done = threading.Event()
-        self._init_err: BaseException | None = None
-        self._session = None
-        self._api: Api | None = None
-
-        self._thread = threading.Thread(
-            target=self._run,
-            args=(factory,),
-            name=f"cul-mcp-{session_id}",
-            daemon=True,
-        )
-        self._thread.start()
-        if not self._init_done.wait(timeout=70.0):
-            self.close(timeout=2.0)
-            raise TimeoutError(f"Session {session_id} timed out during initialization")
-        if self._init_err is not None:
-            self.close(timeout=2.0)
-            raise self._init_err
-
-    def _run(self, factory) -> None:
-        try:
-            self._session = factory()
-            self._api = Api(
-                self._session,
-                state_path=self._state_path,
-                crops_dir=self._crops_dir,
-                state_fsync=False,
-            )
-        except BaseException as exc:  # noqa: BLE001
-            self._init_err = exc
-            self._closed = True
-            self._init_done.set()
-            self._cleanup_resources()
-            return
-
-        self._init_done.set()
-        try:
-            while True:
-                with self._cv:
-                    while not self._queue and not self._stop_flag:
-                        self._cv.wait()
-                    if self._stop_flag and not self._queue:
-                        break
-                    fn, fut = self._queue.popleft()
-                if fn is _STOP:
-                    if fut is not None and not fut.done():
-                        fut.set_result(None)
-                    break
-                assert fut is not None
-                if fut.set_running_or_notify_cancel():
-                    try:
-                        res = fn(self._session, self._api)
-                    except BaseException as exc:  # noqa: BLE001
-                        fut.set_exception(exc)
-                    else:
-                        fut.set_result(res)
-        finally:
-            self._cleanup_resources()
-
-    def _cleanup_resources(self) -> None:
-        self._closed = True
-        sess = self._session
-        self._session = None
-        self._api = None
-        if sess is not None:
-            try:
-                sess.close()
-            except Exception:
-                pass
-        try:
-            self._tmp_dir.cleanup()
-        except Exception:
-            pass
-
-    def touch(self) -> None:
-        self.last_used_at = time.monotonic()
-
-    def submit_future(self, fn) -> Future:
-        self.touch()
-        fut: Future = Future()
-        with self._cv:
-            if self._closed or self._stop_flag:
-                raise SessionNotFoundError(f"Session {self.session_id!r} is closed")
-            self._queue.append((fn, fut))
-            self._cv.notify_all()
-        return fut
-
-    async def call(self, fn, timeout: float = 45.0):
-        fut = self.submit_future(fn)
-        return await asyncio.wait_for(asyncio.wrap_future(fut), timeout=timeout)
-
-    def metadata(self) -> dict:
-        api = self._api
-        meta = {
-            "session_id": self.session_id,
-            "kind": self.kind,
-            "target": self.target_summary,
-            "revision": api.resolver.revision if api is not None else 0,
-            "elements": len(api.resolver.records) if api is not None else 0,
-            "blind_regions": len(api.regions) if api is not None else 0,
-            "idle_s": round(max(0.0, time.monotonic() - self.last_used_at), 1),
-        }
-        if self.kind == "browser":
-            meta["tab_count"] = self.tab_count
-            meta["active_tab_index"] = self.active_tab_index
-        return meta
-
-    def close(self, timeout: float = 5.0) -> None:
-        with self._cv:
-            if self._stop_flag and self._closed:
-                return
-            self._stop_flag = True
-            self._closed = True
-            while self._queue:
-                _, pending = self._queue.popleft()
-                if pending is not None and not pending.done():
-                    pending.set_exception(SessionNotFoundError(f"Session {self.session_id!r} closed"))
-            self._queue.append((_STOP, None))
-            self._cv.notify_all()
-        if self._thread.is_alive() and threading.current_thread() is not self._thread:
-            self._thread.join(timeout=timeout)
+_MCP_DISPATCH_ACTIVE: ContextVar[bool] = ContextVar("_cul_mcp_dispatch_active", default=False)
 
 
 class SessionManager:
@@ -337,6 +69,12 @@ class SessionManager:
         max_sessions: int = MAX_SESSIONS,
         idle_ttl_s: float | None = None,
         secret_store: SecretStore | None = None,
+        replay_store: safe_replay.ReplayStore | None = None,
+        enable_replay: bool | None = None,
+        enable_crawler: bool | None = None,
+        crawler_config: passive_crawler.CrawlerConfig | None = None,
+        enable_js_query: bool | None = None,
+        enable_run_js: bool | None = None,
     ):
         self._max_sessions = max_sessions
         if idle_ttl_s is None:
@@ -347,6 +85,14 @@ class SessionManager:
                 idle_ttl_s = 1800.0
         self._idle_ttl_s = float(idle_ttl_s)
         self._secret_store = secret_store or SecretStore()
+        self._replay_store = replay_store
+        self._replay_enabled = safe_replay.is_replay_enabled() if enable_replay is None else bool(enable_replay)
+        self._replay_traces: dict[str, list[dict]] = {}
+        self._crawler_enabled = passive_crawler.is_crawler_enabled() if enable_crawler is None else bool(enable_crawler)
+        self._crawler_config = crawler_config
+        self._crawlers: dict[str, passive_crawler.PassiveCrawler] = {}
+        self._js_query_enabled = js_runner.is_js_query_enabled() if enable_js_query is None else bool(enable_js_query)
+        self._run_js_enabled = js_runner.is_run_js_enabled() if enable_run_js is None else bool(enable_run_js)
         self._lock = threading.Lock()
         self._sessions: dict[str, _SessionWorker] = {}
         self._counter = 0
@@ -437,6 +183,19 @@ class SessionManager:
                 raise RuntimeError("Server is shutting down")
             self._sessions[worker.session_id] = worker
 
+    def _audit_event(self, entry: dict, *, worker: _SessionWorker | None = None) -> None:
+        """Record a scrubbed audit event into worker TaskState and optional CUL_AUDIT_LOG_PATH."""
+        try:
+            api = getattr(worker, "_api", None) if worker is not None else None
+            if api is not None and getattr(api, "task_state", None) is not None:
+                api.task_state.append_event(entry)
+                return
+            audit_path = state.resolve_persistent_audit_path()
+            if audit_path is not None:
+                state.append_audit_event(audit_path, entry)
+        except Exception:
+            pass
+
     def _get_worker(self, session_id: str) -> _SessionWorker:
         with self._lock:
             worker = self._sessions.get(session_id)
@@ -445,6 +204,173 @@ class SessionManager:
                 f"Unknown session_id {session_id!r}. Call list_sessions() or open_browser()/open_desktop()."
             )
         return worker
+
+    def _resolve_worker(self, session_id: str | None = None, *, tool_name: str = "tool") -> _SessionWorker:
+        """Resolve explicit session_id or auto-bind uniquely when exactly one session is open."""
+        if session_id is not None:
+            return self._get_worker(session_id)
+        with self._lock:
+            items = list(self._sessions.items())
+        if not items:
+            exc = SessionNotFoundError(
+                "No active sessions. Call open_browser() or open_desktop() first."
+            )
+            exc._cul_active_session_ids = []
+            raise exc
+        if len(items) > 1:
+            choices = ", ".join(
+                f"{sid} ({getattr(w, 'kind', 'unknown')}: {state.sanitize_ui_text(getattr(w, 'target_summary', ''), max_len=50)})"
+                for sid, w in items
+            )
+            exc = AmbiguousSessionError(
+                f"Multiple active sessions ({len(items)}): {choices}. Pass explicit session_id."
+            )
+            exc._cul_active_session_ids = [sid for sid, _ in items]
+            raise exc
+        sid, worker = items[0]
+        api = getattr(worker, "_api", None)
+        rev = int(api.resolver.revision) if api is not None else 0
+        self._audit_event(
+            {
+                "action": "session_auto_bind",
+                "tool": tool_name,
+                "session_id": sid,
+                "kind": getattr(worker, "kind", "unknown"),
+                "revision": rev,
+            },
+            worker=worker,
+        )
+        return worker
+
+    def _attach_recovery_to_exc(self, exc: Exception, worker: _SessionWorker, api: Api) -> None:
+        exc._cul_session_id = worker.session_id
+        exc._cul_active_session_ids = self.active_session_ids()
+        if not isinstance(exc, (StaleElementError, KeyError, PermissionError)):
+            return
+        if isinstance(exc, PermissionError) and "confirm=True" not in str(exc):
+            return
+        try:
+            disc = self._discover_inside_worker(api, worker=worker)
+            exc._cul_recovery = {"session_id": worker.session_id, "discovery": disc}
+        except Exception:
+            pass
+
+    def _ensure_worker_crawler(self, worker: _SessionWorker | None, api: Api | None = None) -> passive_crawler.PassiveCrawler | None:
+        if not self._crawler_enabled or worker is None or getattr(worker, "kind", "") != "browser":
+            return None
+        with self._lock:
+            crawler = self._crawlers.get(worker.session_id)
+            if crawler is None:
+                crawler = passive_crawler.PassiveCrawler(self._crawler_config)
+                self._crawlers[worker.session_id] = crawler
+        if api is not None and getattr(api, "crawler", None) is None:
+            api.crawler = crawler
+        return crawler
+
+    async def _call_worker_with_recovery(self, worker: _SessionWorker, fn, *, timeout: float = 30.0):
+        def wrapped(sess, api: Api):
+            self._ensure_worker_crawler(worker, api=api)
+            try:
+                out = fn(sess, api)
+                if isinstance(out, dict):
+                    out.setdefault("session_id", worker.session_id)
+                return out
+            except Exception as exc:
+                self._attach_recovery_to_exc(exc, worker, api)
+                raise
+
+        return await worker.call(wrapped, timeout=timeout)
+
+    async def _enforce_policy_with_recovery(self, worker: _SessionWorker, action: str, **policy_kw) -> dict:
+        try:
+            return safety_policy.enforce_action_policy(action, **policy_kw)
+        except PermissionError as exc:
+            exc._cul_session_id = worker.session_id
+            exc._cul_active_session_ids = self.active_session_ids()
+            if "confirm=True" in str(exc):
+                try:
+                    disc = await worker.call(
+                        lambda _s, api: self._discover_inside_worker(api, worker=worker),
+                        timeout=15.0,
+                    )
+                    exc._cul_recovery = {"session_id": worker.session_id, "discovery": disc}
+                except Exception:
+                    pass
+            raise
+
+    def _ensure_delivery_state(self) -> None:
+        import threading
+        import weakref
+
+        if not hasattr(self, "_weakref_mod"):
+            self._weakref_mod = weakref
+        if not hasattr(self, "_delivery_lock"):
+            self._delivery_lock = threading.Lock()
+        if not hasattr(self, "_agent_epoch"):
+            self._agent_epoch = 0
+        if not hasattr(self, "_active_agent_session_ref"):
+            self._active_agent_session_ref = None
+        if not hasattr(self, "_active_agent_session_strong"):
+            self._active_agent_session_strong = None
+        if not hasattr(self, "_delivered_image_hashes"):
+            self._delivered_image_hashes = {}
+
+    def reset_agent_delivery(self) -> None:
+        """Clear per-agent delivered image state while preserving runtime worker hashes."""
+        self._ensure_delivery_state()
+        with self._delivery_lock:
+            self._agent_epoch += 1
+            self._delivered_image_hashes.clear()
+            self._active_agent_session_ref = None
+            self._active_agent_session_strong = None
+
+    @contextmanager
+    def mcp_dispatch_scope(self, session_token=None):
+        """Mark an active MCP tool dispatch so image delivery tracks per-client delivery."""
+        if session_token is not None:
+            self.sync_agent_session(session_token)
+        token = _MCP_DISPATCH_ACTIVE.set(True)
+        try:
+            yield
+        finally:
+            _MCP_DISPATCH_ACTIVE.reset(token)
+
+    def sync_agent_session(self, session_token) -> bool:
+        """Reset image delivery tracking when a new MCP ServerSession attaches."""
+        if session_token is None:
+            return False
+        self._ensure_delivery_state()
+        with self._delivery_lock:
+            cur = (
+                self._active_agent_session_ref()
+                if self._active_agent_session_ref is not None
+                else self._active_agent_session_strong
+            )
+            if cur is session_token:
+                return False
+            self._agent_epoch += 1
+            self._delivered_image_hashes.clear()
+            self._active_agent_session_ref = None
+            self._active_agent_session_strong = None
+            try:
+                self._active_agent_session_ref = self._weakref_mod.ref(session_token)
+            except TypeError:
+                self._active_agent_session_strong = session_token
+            return True
+
+    def _has_active_agent_session(self) -> bool:
+        self._ensure_delivery_state()
+        with self._delivery_lock:
+            if self._active_agent_session_ref is not None:
+                return self._active_agent_session_ref() is not None
+            return self._active_agent_session_strong is not None
+
+    def _should_deliver_to_agent(self, deliver_to_agent: bool | None) -> bool:
+        if deliver_to_agent is not None:
+            return bool(deliver_to_agent)
+        if self._has_active_agent_session() and not _MCP_DISPATCH_ACTIVE.get():
+            return False
+        return True
 
     def _discover_inside_worker(
         self,
@@ -460,7 +386,14 @@ class SessionManager:
         ground_blind: bool = False,
         detect_density_gap: bool = False,
         worker: _SessionWorker | None = None,
+        deliver_to_agent: bool | None = None,
     ) -> dict:
+        self._ensure_delivery_state()
+        effective_deliver = self._should_deliver_to_agent(deliver_to_agent)
+        with self._delivery_lock:
+            start_epoch = self._agent_epoch
+        if worker is not None:
+            self._ensure_worker_crawler(worker, api=api)
         line_map = api.discover_interactables(
             export_crops=export_crops,
             max_elements=max_elements,
@@ -489,14 +422,21 @@ class SessionManager:
                         "png_bytes": raw,
                     })
         stats = dict(api.last_stats)
-        if skip_unchanged_images and worker is not None:
-            if image_hashes and worker.last_image_hashes == image_hashes:
-                images = []
-                stats["images_unchanged"] = True
-            else:
-                worker.last_image_hashes = image_hashes if image_hashes else None
-        elif image_hashes and worker is not None:
-            worker.last_image_hashes = image_hashes
+        if include_blind_images and worker is not None:
+            # Always maintain runtime crop cache separately from agent delivery state.
+            worker.last_image_hashes = list(image_hashes) if image_hashes else None
+            sid = getattr(worker, "session_id", None)
+            if sid is not None:
+                with self._delivery_lock:
+                    prev = self._delivered_image_hashes.get(sid)
+                    if skip_unchanged_images and image_hashes and prev == (self._agent_epoch, image_hashes):
+                        images = []
+                        stats["images_unchanged"] = True
+                    elif effective_deliver and self._agent_epoch == start_epoch:
+                        if image_hashes:
+                            self._delivered_image_hashes[sid] = (start_epoch, list(image_hashes))
+                        else:
+                            self._delivered_image_hashes.pop(sid, None)
         return {
             "line_map": line_map,
             "stats": stats,
@@ -508,7 +448,17 @@ class SessionManager:
         try:
             self._register(worker)
             registered = True
-            return await worker.call(post_open, timeout=timeout)
+            out = await worker.call(post_open, timeout=timeout)
+            self._audit_event(
+                {
+                    "action": "session_open",
+                    "session_id": getattr(worker, "session_id", "?"),
+                    "kind": getattr(worker, "kind", "unknown"),
+                    "target": state.sanitize_ui_text(getattr(worker, "target_summary", ""), max_len=120),
+                },
+                worker=worker,
+            )
+            return out
         except BaseException:
             if registered:
                 with self._lock:
@@ -530,12 +480,17 @@ class SessionManager:
             if active:
                 sess.set_cursor_busy(False)
 
-    @staticmethod
-    def _sync_browser_target(worker: _SessionWorker, sess) -> None:
+    def _sync_browser_target(self, worker: _SessionWorker, sess) -> None:
         pg = getattr(sess, "page", None)
         if pg is not None:
             try:
-                worker.target_summary = pg.url
+                cur_url = pg.url
+                prev_url = getattr(worker, "target_summary", None)
+                worker.target_summary = cur_url
+                if self._crawler_enabled and getattr(worker, "kind", "") == "browser":
+                    crawler = self._ensure_worker_crawler(worker)
+                    if crawler is not None and cur_url and cur_url != prev_url:
+                        crawler.record_navigation(cur_url)
             except Exception:
                 pass
         if hasattr(sess, "tabs"):
@@ -566,6 +521,30 @@ class SessionManager:
         except Exception:
             pass
 
+    def _finalize_action(
+        self,
+        worker: _SessionWorker,
+        sess,
+        api: Api,
+        res: dict,
+        *,
+        auto_discover: bool = False,
+        attach_delta: bool = True,
+        sync_target: bool = True,
+        pass_worker_to_discover: bool = True,
+    ) -> dict:
+        res.setdefault("session_id", worker.session_id)
+        if attach_delta:
+            self._attach_tab_delta(res, sess)
+        if sync_target:
+            self._sync_browser_target(worker, sess)
+        if auto_discover:
+            res["discovery"] = self._discover_inside_worker(
+                api,
+                worker=worker if pass_worker_to_discover else None,
+            )
+        return res
+
     # -- lifecycle tools -------------------------------------------------------
     async def open_browser(
         self,
@@ -595,6 +574,9 @@ class SessionManager:
         worker = await asyncio.to_thread(lambda: _SessionWorker(sid, "browser", safe_url, factory))
 
         def post_open(sess: BrowserSession, api: Api) -> dict:
+            crawler = self._ensure_worker_crawler(worker, api=api)
+            if crawler is not None:
+                crawler.mark_initial_url()
             self._sync_browser_target(worker, sess)
             payload = {
                 "session_id": sid,
@@ -607,7 +589,7 @@ class SessionManager:
             }
             if auto_discover:
                 payload["discovery"] = self._with_busy_cursor(
-                    sess, lambda: self._discover_inside_worker(api)
+                    sess, lambda: self._discover_inside_worker(api, worker=worker)
                 )
                 self._sync_browser_target(worker, sess)
             return payload
@@ -720,17 +702,220 @@ class SessionManager:
 
         return await self._run_post_open(worker, post_open, timeout=45.0)
 
+    def _get_replay_store(self) -> safe_replay.ReplayStore:
+        if self._replay_store is not None:
+            return self._replay_store
+        return safe_replay.ReplayStore()
+
+    def _record_replay_trace_step(self, session_id: str, step: dict) -> None:
+        if not self._replay_enabled:
+            return
+        try:
+            clean = safe_replay.sanitize_step(step)
+        except Exception:
+            return
+        with self._lock:
+            self._replay_traces.setdefault(session_id, []).append(clean)
+
+    def list_replay_memories(self, origin: str | None = None) -> list[dict]:
+        """List stored replay workflow metadata without exposing plaintext secrets."""
+        return self._get_replay_store().list_entries(origin=origin)
+
+    def delete_replay_memory(self, entry_id: str) -> bool:
+        """Delete one stored replay workflow entry by ID."""
+        return self._get_replay_store().delete_entry(entry_id)
+
+    def clear_replay_memories(self, origin: str | None = None) -> int:
+        """Clear stored replay workflow entries, optionally scoped to one origin."""
+        return self._get_replay_store().clear(origin=origin)
+
+    async def save_session_replay_workflow(
+        self,
+        *,
+        session_id: str | None = None,
+        workflow_key: str = "",
+        task_id: str = "",
+        source_run: str = "",
+        intent: str | None = None,
+    ) -> dict:
+        """Persist sanitized semantic steps captured during this opted-in session to ReplayStore."""
+        if not self._replay_enabled:
+            raise PermissionError(
+                "Replay is opt-in (default OFF). Set CUL_ENABLE_REPLAY=1 to enable safe_replay."
+            )
+        worker = self._resolve_worker(session_id, tool_name="replay_memory")
+        with self._lock:
+            steps = list(self._replay_traces.get(worker.session_id) or [])
+        if not steps:
+            raise ValueError("No recordable semantic steps captured in the active session yet.")
+
+        def op(sess, _api: Api) -> dict:
+            cur_origin = safe_replay.current_session_origin(sess)
+            entry = self._get_replay_store().record_workflow(
+                origin=cur_origin,
+                workflow_key=workflow_key,
+                steps=steps,
+                task_id=task_id or workflow_key,
+                source_run=source_run or f"session:{worker.session_id}",
+            )
+            return {
+                "ok": True,
+                "action": "save",
+                "session_id": worker.session_id,
+                "entry_id": entry["entry_id"],
+                "workflow_key": entry["workflow_key"],
+                "origin": entry["origin"],
+                "step_count": len(entry["steps"]),
+                "provenance": entry["provenance"],
+            }
+
+        return await self._call_worker_with_recovery(worker, op, timeout=20.0)
+
+    async def replay_workflow(
+        self,
+        session_id: str | None = None,
+        workflow_key: str = "",
+        *,
+        confirm_step_index: int | None = None,
+        confirm: bool = False,
+        intent: str | None = None,
+        allow_replay: bool = False,
+    ) -> dict:
+        """Replay a stored semantic workflow through SafetyPolicy, audit chain, and live drift checks."""
+        if not (allow_replay or self._replay_enabled):
+            raise PermissionError(
+                "Replay is opt-in (default OFF). Set CUL_ENABLE_REPLAY=1 to enable safe_replay."
+            )
+        worker = self._resolve_worker(session_id, tool_name="replay_memory")
+
+        def op(sess, api: Api) -> dict:
+            cur_origin = safe_replay.current_session_origin(sess)
+            entry = self._get_replay_store().find_workflow(cur_origin, workflow_key)
+            if entry is None:
+                api.task_state.append_event(
+                    {
+                        "action": "replay_fallback",
+                        "reason": "no_matching_origin_workflow",
+                        "workflow_key": workflow_key,
+                        "origin": cur_origin,
+                        "revision": api.resolver.revision,
+                    }
+                )
+                return self._finalize_action(
+                    worker,
+                    sess,
+                    api,
+                    {
+                        "ok": False,
+                        "replayed": True,
+                        "fallback_to_live": True,
+                        "origin_mismatch": True,
+                        "completed": 0,
+                        "total": 0,
+                        "error_type": "ReplayNotFound",
+                        "error": f"No replay workflow {workflow_key!r} recorded for origin {cur_origin!r}.",
+                        "revision": api.resolver.revision,
+                    },
+                    auto_discover=True,
+                )
+            res = safe_replay.replay_workflow_sync(
+                sess=sess,
+                api=api,
+                entry=entry,
+                discover_fn=lambda: self._discover_inside_worker(api, worker=worker),
+                secret_store=self._secret_store,
+                confirm_step_index=confirm_step_index,
+                confirm=confirm,
+                intent=intent,
+            )
+            return self._finalize_action(worker, sess, api, res, auto_discover=False)
+
+        return await self._call_worker_with_recovery(worker, op, timeout=60.0)
+
+    async def js_query(
+        self,
+        session_id: str | None = None,
+        code: str = "",
+        intent: str | None = None,
+    ) -> dict:
+        """Tier 1 opt-in read-only JS query API (CUL_ENABLE_JS_QUERY=1)."""
+        if not self._js_query_enabled:
+            raise PermissionError(
+                "js_query is opt-in (default OFF). Set CUL_ENABLE_JS_QUERY=1 at server/manager startup."
+            )
+        worker = self._resolve_worker(session_id, tool_name="js_query")
+        if worker.kind != "browser":
+            raise ValueError("js_query() requires an active browser session.")
+
+        def op(sess, api: Api) -> dict:
+            return js_runner.run_js_query_sync(
+                sess=sess,
+                api=api,
+                session_id=worker.session_id,
+                code=code,
+                intent=intent,
+            )
+
+        return await self._call_worker_with_recovery(worker, op, timeout=15.0)
+
+    async def run_js(
+        self,
+        session_id: str | None = None,
+        code: str = "",
+        confirm: bool = False,
+        intent: str | None = None,
+    ) -> dict:
+        """Tier 2 opt-in arbitrary JS execution (CUL_ENABLE_RUN_JS=1; confirm-gated unless provably read-only)."""
+        if not self._run_js_enabled:
+            raise PermissionError(
+                "run_js is opt-in (default OFF). Set CUL_ENABLE_RUN_JS=1 at server/manager startup."
+            )
+        worker = self._resolve_worker(session_id, tool_name="run_js")
+        if worker.kind != "browser":
+            raise ValueError("run_js() requires an active browser session.")
+
+        def op(sess, api: Api) -> dict:
+            res = js_runner.run_js_sync(
+                sess=sess,
+                api=api,
+                session_id=worker.session_id,
+                code=code,
+                confirm=confirm,
+                intent=intent,
+            )
+            self._sync_browser_target(worker, sess)
+            return res
+
+        return await self._call_worker_with_recovery(worker, op, timeout=20.0)
+
     async def close_session(self, session_id: str) -> dict:
         with self._lock:
             worker = self._sessions.pop(session_id, None)
+            self._replay_traces.pop(session_id, None)
+            crawler = self._crawlers.pop(session_id, None)
+        if hasattr(self, "_delivery_lock"):
+            with self._delivery_lock:
+                self._delivered_image_hashes.pop(session_id, None)
+        if crawler is not None:
+            crawler.close()
         if worker is None:
-            raise SessionNotFoundError(f"Unknown session_id {session_id!r}")
+            exc = SessionNotFoundError(f"Unknown session_id {session_id!r}")
+            exc._cul_active_session_ids = self.active_session_ids()
+            raise exc
+        self._audit_event(
+            {"action": "session_close", "session_id": session_id, "kind": worker.kind},
+            worker=worker,
+        )
         await asyncio.to_thread(worker.close, 5.0)
         with self._lock:
             no_sessions = not self._sessions
         if no_sessions:
             self._cursor_coordinator.reset()
         return {"ok": True, "closed": session_id}
+
+    def active_session_ids(self) -> list[str]:
+        with self._lock:
+            return list(self._sessions.keys())
 
     def list_sessions(self) -> list[dict]:
         with self._lock:
@@ -742,6 +927,19 @@ class SessionManager:
             self._shutting_down = True
             workers = list(self._sessions.values())
             self._sessions.clear()
+            self._replay_traces.clear()
+            crawlers = list(self._crawlers.values())
+            self._crawlers.clear()
+        if hasattr(self, "_delivery_lock"):
+            with self._delivery_lock:
+                self._delivered_image_hashes.clear()
+                self._active_agent_session_ref = None
+                self._active_agent_session_strong = None
+        for crawler in crawlers:
+            try:
+                crawler.close()
+            except Exception:
+                pass
         for worker in workers:
             try:
                 worker.close(timeout=5.0)
@@ -761,7 +959,7 @@ class SessionManager:
     # -- perception & interaction tools ----------------------------------------
     async def discover(
         self,
-        session_id: str,
+        session_id: str | None = None,
         max_elements: int = 60,
         filter_query: str | None = None,
         export_crops: bool = True,
@@ -772,7 +970,7 @@ class SessionManager:
         ground_blind: bool = False,
         detect_density_gap: bool = False,
     ) -> dict:
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="discover")
         bounded_max = max(1, min(int(max_elements), 300))
 
         def op(sess, api: Api) -> dict:
@@ -793,25 +991,26 @@ class SessionManager:
                 ),
             )
             self._sync_browser_target(worker, sess)
-            out["session_id"] = session_id
+            out["session_id"] = worker.session_id
             return out
 
         return await worker.call(op, timeout=45.0)
 
     async def ground_region(
         self,
-        session_id: str,
+        session_id: str | None = None,
         region_index: int | None = None,
         render_som: bool = True,
         parser=None,
     ) -> dict:
         """Run visual Set-of-Marks grounding on cached blind regions inside session worker."""
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="ground_region")
 
         def op(_sess, api: Api) -> dict:
             out = api.ground_blind_regions(region_index=region_index, parser=parser, render_som=render_som)
             return {
                 "ok": True,
+                "session_id": worker.session_id,
                 "provider": out["provider"],
                 "marks": out["marks"],
                 "stats": out["stats"],
@@ -823,70 +1022,86 @@ class SessionManager:
 
     async def find(
         self,
-        session_id: str,
-        query: str,
+        session_id: str | None = None,
+        query: str = "",
         role: str | None = None,
         max_results: int = 20,
         refresh: bool = False,
     ) -> dict:
-        worker = self._get_worker(session_id)
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be a non-empty string.")
+        worker = self._resolve_worker(session_id, tool_name="find")
 
         def op(_sess, api: Api) -> dict:
-            return api.find(query=query, role=role, max_results=max_results, refresh=refresh)
+            out = api.find(query=query, role=role, max_results=max_results, refresh=refresh)
+            out["session_id"] = worker.session_id
+            return out
 
         return await worker.call(op, timeout=25.0)
 
     async def wait_for(
         self,
-        session_id: str,
-        condition: str,
-        value: str,
+        session_id: str | None = None,
+        condition: str = "",
+        value: str = "",
         role: str | None = None,
         timeout_ms: int = 5000,
         poll_interval_ms: int = 200,
     ) -> dict:
-        worker = self._get_worker(session_id)
+        if not condition or not isinstance(value, str):
+            raise ValueError("condition and value are required.")
+        worker = self._resolve_worker(session_id, tool_name="wait_for")
         budget_s = max(0.1, min(int(timeout_ms), 30000) / 1000.0)
 
         def op(_sess, api: Api) -> dict:
-            return api.wait_for(
+            out = api.wait_for(
                 condition=condition,
                 value=value,
                 role=role,
                 timeout_ms=timeout_ms,
                 poll_interval_ms=poll_interval_ms,
             )
+            if isinstance(out, dict):
+                out.setdefault("session_id", worker.session_id)
+            return out
 
         return await worker.call(op, timeout=budget_s + 5.0)
 
-    async def inspect(self, session_id: str, element_id: str) -> dict:
-        worker = self._get_worker(session_id)
+    async def inspect(self, session_id: str | None = None, element_id: str = "") -> dict:
+        if not isinstance(element_id, str) or not element_id.strip():
+            raise ValueError("element_id must be a non-empty string.")
+        worker = self._resolve_worker(session_id, tool_name="inspect")
 
         def op(_sess, api: Api) -> dict:
-            return api.inspect_element(element_id)
+            out = api.inspect_element(element_id)
+            if isinstance(out, dict):
+                out.setdefault("session_id", worker.session_id)
+            return out
 
-        return await worker.call(op, timeout=15.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=15.0)
 
     async def act(
         self,
-        session_id: str,
-        element_id: str,
-        action: str,
+        session_id: str | None = None,
+        element_id: str = "",
+        action: str = "",
         value: str | None = None,
         revision: int | None = None,
         clear: bool = True,
         target_element_id: str | None = None,
         to_x: float | None = None,
         to_y: float | None = None,
-        auto_discover: bool = False,
+        auto_discover: bool = True,
         intent: str | None = None,
         confirm: bool = False,
         secret_ref: str | None = None,
     ) -> dict:
+        if not isinstance(element_id, str) or not element_id.strip():
+            raise ValueError("element_id must be a non-empty string.")
         if action not in ("click", "type", "focus", "drag"):
             raise ValueError(f"Unsupported action {action!r}; choose click, type, focus, or drag.")
         resolved_val, is_secret = self._secret_store.resolve_value(value, secret_ref=secret_ref)
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="act")
 
         def op(sess, api: Api) -> dict:
             eff_value: object = resolved_val
@@ -896,6 +1111,12 @@ class SessionManager:
                     "to_x": to_x,
                     "to_y": to_y,
                 }
+            rec_snap: dict = {}
+            if self._replay_enabled and action in ("click", "type", "focus"):
+                try:
+                    rec_snap = dict(api.resolver.get(element_id))
+                except Exception:
+                    rec_snap = {}
             res = api.execute_action(
                 element_id,
                 action,
@@ -906,20 +1127,39 @@ class SessionManager:
                 confirm=confirm,
                 is_secret=is_secret,
             )
-            self._attach_tab_delta(res, sess)
-            self._sync_browser_target(worker, sess)
-            if auto_discover:
-                res["discovery"] = self._discover_inside_worker(api, worker=worker)
-            return res
+            if rec_snap and action in ("click", "type", "focus"):
+                self._record_replay_trace_step(
+                    worker.session_id,
+                    {
+                        "action": action,
+                        "target": {
+                            "role": rec_snap.get("role") or "",
+                            "name": rec_snap.get("name") or "",
+                            "frame_scope": rec_snap.get("frame_scope") or "",
+                        },
+                        "value": None if (is_secret or secret_ref) else eff_value,
+                        "secret_ref": secret_ref,
+                        "is_secret": bool(
+                            is_secret
+                            or rec_snap.get("is_password")
+                            or state.is_sensitive_name(rec_snap.get("name"))
+                        ),
+                        "clear": bool(clear),
+                        "confirm": bool(confirm),
+                        "intent": intent,
+                    },
+                )
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=30.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=30.0)
 
     async def act_batch(
         self,
-        session_id: str,
-        steps: list[dict],
+        session_id: str | None = None,
+        steps: list[dict] | None = None,
         revision: int | None = None,
-        auto_discover: bool = False,
+        auto_discover: bool = True,
+        stop_on_navigation: bool = True,
         intent: str | None = None,
         confirm: bool = False,
     ) -> dict:
@@ -952,15 +1192,19 @@ class SessionManager:
                     "choose 'click', 'type', 'focus', 'drag', 'press_key', or 'wait_ms'."
                 )
             resolved_steps.append(s_copy)
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="act_batch")
 
         def op(sess, api: Api) -> dict:
             results = []
             cur_rev = api.resolver.revision if revision is None else int(revision)
+            stopped_early = False
+            stopped_reason = None
+            replay_cap = self._replay_enabled
             for idx, step in enumerate(resolved_steps):
                 act_name = step["action"]
                 step_intent = step.get("intent") if step.get("intent") is not None else intent
                 step_confirm = bool(step.get("confirm", confirm))
+                before_nav = _snapshot_nav_state(sess)
                 try:
                     if act_name in ("click", "type", "focus", "drag"):
                         eff_val: object = step.get("value")
@@ -970,6 +1214,12 @@ class SessionManager:
                                 "to_x": step.get("to_x"),
                                 "to_y": step.get("to_y"),
                             }
+                        rec_snap: dict = {}
+                        if replay_cap and act_name in ("click", "type", "focus"):
+                            try:
+                                rec_snap = dict(api.resolver.get(step["element_id"]))
+                            except Exception:
+                                rec_snap = {}
                         step_res = api.execute_action(
                             step["element_id"],
                             act_name,
@@ -980,6 +1230,31 @@ class SessionManager:
                             confirm=step_confirm,
                             is_secret=bool(step.get("_is_secret", False)),
                         )
+                        if replay_cap and rec_snap and act_name in ("click", "type", "focus"):
+                            sref = step.get("secret_ref")
+                            is_sec = bool(
+                                step.get("_is_secret")
+                                or sref
+                                or rec_snap.get("is_password")
+                                or state.is_sensitive_name(rec_snap.get("name"))
+                            )
+                            self._record_replay_trace_step(
+                                worker.session_id,
+                                {
+                                    "action": act_name,
+                                    "target": {
+                                        "role": rec_snap.get("role") or "",
+                                        "name": rec_snap.get("name") or "",
+                                        "frame_scope": rec_snap.get("frame_scope") or "",
+                                    },
+                                    "value": None if is_sec else eff_val,
+                                    "secret_ref": sref,
+                                    "is_secret": is_sec,
+                                    "clear": bool(step.get("clear", True)),
+                                    "confirm": step_confirm,
+                                    "intent": step_intent,
+                                },
+                            )
                         cur_rev = step_res["revision"]
                     elif act_name == "press_key":
                         policy = safety_policy.enforce_action_policy(
@@ -999,69 +1274,139 @@ class SessionManager:
                             tier=policy["tier"],
                         )
                         step_res = {"ok": True, "action": act_name, **info, "revision": cur_rev}
+                        if replay_cap:
+                            self._record_replay_trace_step(
+                                worker.session_id,
+                                {
+                                    "action": "press_key",
+                                    "key": step.get("key"),
+                                    "keys": step.get("keys"),
+                                    "confirm": step_confirm,
+                                    "intent": step_intent,
+                                },
+                            )
                     else:
                         ms = max(0, min(int(step.get("ms", 0)), 10000))
                         time.sleep(ms / 1000.0)
                         step_res = {"ok": True, "action": "wait_ms", "ms": ms, "revision": cur_rev}
                     results.append(step_res)
+                    if stop_on_navigation and (idx + 1) < len(resolved_steps):
+                        pg = getattr(sess, "page", None)
+                        if pg is not None and act_name in ("click", "press_key"):
+                            try:
+                                if _snapshot_nav_state(sess) == before_nav:
+                                    pg.wait_for_timeout(35)
+                            except Exception:
+                                pass
+                        if _nav_or_modal_shifted(before_nav, sess, step_res):
+                            if pg is not None:
+                                try:
+                                    pg.wait_for_load_state("domcontentloaded", timeout=1500)
+                                except Exception:
+                                    pass
+                            stopped_early = True
+                            stopped_reason = "navigation_or_modal_changed"
+                            break
                 except Exception as exc:  # noqa: BLE001
-                    return {
+                    is_confirm_block = isinstance(exc, PermissionError) and "confirm=True" in str(exc)
+                    is_stale = isinstance(exc, (StaleElementError, KeyError))
+                    err_payload = {
                         "ok": False,
+                        "session_id": worker.session_id,
                         "completed": len(results),
                         "total": len(resolved_steps),
                         "failed_index": idx,
-                        "error_type": type(exc).__name__,
+                        "error_type": (
+                            "PermissionDenied"
+                            if isinstance(exc, PermissionError)
+                            else ("ElementNotFound" if isinstance(exc, KeyError) else type(exc).__name__)
+                        ),
                         "error": str(exc),
+                        "recoverable": bool(is_stale or is_confirm_block),
+                        "confirmation_required": bool(is_confirm_block),
                         "results": results,
                         "revision": api.resolver.revision,
                     }
+                    if is_confirm_block:
+                        err_payload["next_step"] = "Inspect refreshed REV:N below and retry with confirm=True if approved."
+                    elif is_stale:
+                        err_payload["next_step"] = "Use refreshed REV:N element IDs below to resume remaining steps."
+                    return self._finalize_action(worker, sess, api, err_payload, auto_discover=True)
             payload = {
                 "ok": True,
                 "completed": len(results),
                 "total": len(resolved_steps),
+                "stopped_early": stopped_early,
+                "stopped_on_navigation": stopped_early,
+                "skipped_steps": len(resolved_steps) - len(results),
                 "results": results,
                 "revision": api.resolver.revision,
             }
-            self._attach_tab_delta(payload, sess)
-            self._sync_browser_target(worker, sess)
-            if auto_discover:
-                payload["discovery"] = self._discover_inside_worker(api, worker=worker)
-            return payload
+            if stopped_reason:
+                payload["stopped_reason"] = stopped_reason
+            return self._finalize_action(worker, sess, api, payload, auto_discover=auto_discover)
 
         return await worker.call(op, timeout=60.0)
 
-    async def hover(self, session_id: str, element_id: str, wait_ms: int = 350) -> dict:
+    async def hover(
+        self,
+        session_id: str | None = None,
+        element_id: str = "",
+        wait_ms: int = 350,
+        auto_discover: bool = True,
+    ) -> dict:
+        if not isinstance(element_id, str) or not element_id.strip():
+            raise ValueError("element_id must be a non-empty string.")
         bounded_wait = max(0, min(int(wait_ms), 5000))
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="hover")
 
         def op(sess, api: Api) -> dict:
-            res = api.hover_element(element_id, wait_ms=bounded_wait)
-            self._sync_browser_target(worker, sess)
-            return res
+            res = dict(api.hover_element(element_id, wait_ms=bounded_wait))
+            res.setdefault("ok", True)
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=20.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=20.0)
 
     async def navigate(
         self,
-        session_id: str,
+        session_id: str | None = None,
         url: str | None = None,
         action: str = "goto",
-        auto_discover: bool = False,
+        auto_discover: bool = True,
         tab_index: int | None = None,
         intent: str | None = None,
     ) -> dict:
-        if action not in ("goto", "back", "list_tabs", "switch_tab", "close_tab"):
+        if action not in ("goto", "back", "list_tabs", "switch_tab", "close_tab", "observe"):
             raise ValueError(
-                f"Unsupported navigate action {action!r}; choose 'goto', 'back', 'list_tabs', 'switch_tab', or 'close_tab'."
+                f"Unsupported navigate action {action!r}; choose 'goto', 'back', 'list_tabs', 'switch_tab', 'close_tab', or 'observe'."
             )
-        worker = self._get_worker(session_id)
-        if worker.kind != "browser":
-            raise ValueError("navigate() is only supported on browser sessions.")
+        worker = self._resolve_worker(session_id, tool_name="navigate")
+        if action != "observe" and worker.kind != "browser":
+            raise ValueError("navigate() is only supported on browser sessions (use action='observe' for read-only attach).")
         safe_url = validate_navigation_url(url) if action == "goto" else None
-        if action != "list_tabs":
-            safety_policy.enforce_action_policy("navigate", target_name=safe_url or action, intent=intent)
+        if action not in ("list_tabs", "observe"):
+            await self._enforce_policy_with_recovery(worker, "navigate", target_name=safe_url or action, intent=intent)
 
-        def op(sess: BrowserSession, api: Api) -> dict:
+        def op(sess, api: Api) -> dict:
+            if action == "observe":
+                self._sync_browser_target(worker, sess)
+                obs = {
+                    "ok": True,
+                    "action": "observe",
+                    "session_id": worker.session_id,
+                    "kind": worker.kind,
+                    "revision": api.resolver.revision,
+                    "discovery": self._with_busy_cursor(
+                        sess, lambda: self._discover_inside_worker(api, worker=worker)
+                    ),
+                }
+                if hasattr(sess, "page"):
+                    obs["url"] = sess.page.url
+                    obs["title"] = sess.page.title()
+                elif hasattr(sess, "hwnd"):
+                    obs["hwnd"] = int(sess.hwnd)
+                    obs.update(_foreground_info(int(sess.hwnd)))
+                return obs
             if action == "list_tabs":
                 tabs = sess.tabs()
                 self._sync_browser_target(worker, sess)
@@ -1069,6 +1414,7 @@ class SessionManager:
                 return {
                     "ok": True,
                     "action": "list_tabs",
+                    "session_id": worker.session_id,
                     "tabs": tabs,
                     "tab_count": len(tabs),
                     "active_tab_index": active_idx,
@@ -1088,47 +1434,46 @@ class SessionManager:
                 else:
                     target = tab_index if tab_index is not None else url
                     info = sess.close_tab(target)
-                self._sync_browser_target(worker, sess)
                 new_rev = api.invalidate_revision(f"navigate:{action}", detail=info["url"])
                 res = {"ok": True, "action": action, **info, "revision": new_rev}
-                if auto_discover:
-                    res["discovery"] = self._discover_inside_worker(api)
-                return res
+                return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
             return self._with_busy_cursor(sess, _run_nav)
 
-        return await worker.call(op, timeout=45.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=45.0)
 
     async def scroll(
         self,
-        session_id: str,
+        session_id: str | None = None,
         dy: int = 400,
         dx: int = 0,
         x: int | None = None,
         y: int | None = None,
-        auto_discover: bool = False,
+        auto_discover: bool = True,
         intent: str | None = None,
     ) -> dict:
-        safety_policy.enforce_action_policy("scroll", intent=intent)
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="scroll")
+        await self._enforce_policy_with_recovery(worker, "scroll", intent=intent)
 
         def op(sess, api: Api) -> dict:
             info = sess.scroll(dx=int(dx), dy=int(dy), x=x, y=y)
             new_rev = api.invalidate_revision("scroll", detail=f"{dx},{dy}", intent=intent)
+            self._record_replay_trace_step(
+                worker.session_id,
+                {"action": "scroll", "dx": int(dx), "dy": int(dy), "intent": intent},
+            )
             res = {"ok": True, **info, "revision": new_rev}
-            if auto_discover:
-                res["discovery"] = self._discover_inside_worker(api, worker=worker)
-            return res
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=20.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=20.0)
 
     async def press_key(
         self,
-        session_id: str,
+        session_id: str | None = None,
         key: str | None = None,
         keys: list[str] | None = None,
         delay_ms: int = 15,
-        auto_discover: bool = False,
+        auto_discover: bool = True,
         intent: str | None = None,
         confirm: bool = False,
     ) -> dict:
@@ -1137,8 +1482,10 @@ class SessionManager:
         if isinstance(delay_ms, bool):
             raise ValueError("delay_ms must be an integer")
         bounded_delay_ms = max(0, min(int(delay_ms), 500))
-        policy = safety_policy.enforce_action_policy("press_key", key=key, keys=keys, intent=intent, confirm=confirm)
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="press_key")
+        policy = await self._enforce_policy_with_recovery(
+            worker, "press_key", key=key, keys=keys, intent=intent, confirm=confirm
+        )
 
         def op(sess, api: Api) -> dict:
             if keys is not None:
@@ -1151,35 +1498,34 @@ class SessionManager:
                 new_rev = api.invalidate_revision(
                     "press_key", detail=info.get("key"), intent=intent, tier=policy["tier"]
                 )
+            self._record_replay_trace_step(
+                worker.session_id,
+                {"action": "press_key", "key": key, "keys": keys, "confirm": bool(confirm), "intent": intent},
+            )
             res = {"ok": True, **info, "revision": new_rev}
-            self._attach_tab_delta(res, sess)
-            self._sync_browser_target(worker, sess)
-            if auto_discover:
-                res["discovery"] = self._discover_inside_worker(api, worker=worker)
-            return res
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
         timeout = (
             20.0
             if keys is None
             else min(120.0, max(30.0, 10.0 + len(keys) * (bounded_delay_ms / 1000.0 + 0.05)))
         )
-        return await worker.call(op, timeout=timeout)
+        return await self._call_worker_with_recovery(worker, op, timeout=timeout)
 
     async def click_at(
         self,
-        session_id: str,
+        session_id: str | None = None,
         x: int | None = None,
         y: int | None = None,
         button: str = "left",
         clicks: int = 1,
-        auto_discover: bool = False,
+        auto_discover: bool = True,
         intent: str | None = None,
         confirm: bool = False,
         mark_id: str | None = None,
     ) -> dict:
+        worker = self._resolve_worker(session_id, tool_name="click_at")
         if mark_id is not None:
-            worker = self._get_worker(session_id)
-
             def op_mark(sess, api: Api) -> dict:
                 res = api.click_mark(
                     mark_id,
@@ -1188,18 +1534,15 @@ class SessionManager:
                     intent=intent,
                     confirm=confirm,
                 )
-                self._attach_tab_delta(res, sess)
-                self._sync_browser_target(worker, sess)
-                if auto_discover:
-                    res["discovery"] = self._discover_inside_worker(api, worker=worker)
-                return res
+                return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-            return await worker.call(op_mark, timeout=20.0)
+            return await self._call_worker_with_recovery(worker, op_mark, timeout=20.0)
 
         if x is None or y is None:
             raise ValueError("Provide either (x, y) pixel coordinates or a grounded mark_id.")
-        policy = safety_policy.enforce_action_policy("click_at", target_name=f"{x},{y}", intent=intent, confirm=confirm)
-        worker = self._get_worker(session_id)
+        policy = await self._enforce_policy_with_recovery(
+            worker, "click_at", target_name=f"{x},{y}", intent=intent, confirm=confirm
+        )
 
         def op(sess, api: Api) -> dict:
             info = sess.click_coordinate(int(x), int(y), button=button, clicks=int(clicks))
@@ -1210,28 +1553,25 @@ class SessionManager:
                 "revision": new_rev,
                 "visual_fallback_notice": "Visual coordinate fallback (click_at); prefer act(element_id) or mark_id inside blind regions.",
             }
-            self._attach_tab_delta(res, sess)
-            self._sync_browser_target(worker, sess)
-            if auto_discover:
-                res["discovery"] = self._discover_inside_worker(api, worker=worker)
-            return res
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=20.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=20.0)
 
     async def drag_at(
         self,
-        session_id: str,
-        x1: int,
-        y1: int,
-        x2: int,
-        y2: int,
+        session_id: str | None = None,
+        x1: int = 0,
+        y1: int = 0,
+        x2: int = 0,
+        y2: int = 0,
         button: str = "left",
         duration_ms: int = 250,
+        auto_discover: bool = True,
         intent: str | None = None,
         confirm: bool = False,
     ) -> dict:
-        policy = safety_policy.enforce_action_policy("drag", intent=intent, confirm=confirm)
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="drag_at")
+        policy = await self._enforce_policy_with_recovery(worker, "drag", intent=intent, confirm=confirm)
 
         def op(sess, api: Api) -> dict:
             info = sess.drag_coordinate(
@@ -1246,28 +1586,28 @@ class SessionManager:
                 "revision": new_rev,
                 "visual_fallback_notice": "Visual coordinate fallback (drag_at); prefer act(action='drag', target_element_id=...) when UIA/DOM targets exist.",
             }
-            self._attach_tab_delta(res, sess)
-            self._sync_browser_target(worker, sess)
-            return res
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=30.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=30.0)
 
     async def type_text(
         self,
-        session_id: str,
-        text: str,
+        session_id: str | None = None,
+        text: str = "",
         press_enter: bool = False,
         input_mode: str = "unicode",
+        auto_discover: bool = True,
         intent: str | None = None,
         secret_ref: str | None = None,
     ) -> dict:
         resolved_text, is_secret = self._secret_store.resolve_value(text, secret_ref=secret_ref)
-        policy = safety_policy.enforce_action_policy(
+        worker = self._resolve_worker(session_id, tool_name="type_text")
+        policy = await self._enforce_policy_with_recovery(
+            worker,
             "type_text",
             target_name="secret_ref" if is_secret else None,
             intent=intent,
         )
-        worker = self._get_worker(session_id)
 
         def op(sess, api: Api) -> dict:
             actual_text = str(resolved_text or "")
@@ -1286,11 +1626,9 @@ class SessionManager:
                         safe_info[k] = "[REDACTED]"
                 safe_info["secret_redacted"] = True
             res = {"ok": True, **safe_info, "revision": new_rev}
-            self._attach_tab_delta(res, sess)
-            self._sync_browser_target(worker, sess)
-            return res
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=30.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=30.0)
 
 
 def _foreground_info(target_hwnd: int) -> dict[str, object]:
@@ -1313,3 +1651,42 @@ def _foreground_info(target_hwnd: int) -> dict[str, object]:
         "active_foreground_hwnd": fg,
         "active_foreground_process": proc_name,
     }
+
+
+def _snapshot_nav_state(sess) -> tuple:
+    """Capture lightweight URL/tab/dialog/foreground state before a batch step."""
+    pg = getattr(sess, "page", None)
+    url = None
+    if pg is not None:
+        try:
+            url = str(pg.url or "")
+        except Exception:
+            url = None
+    tab_cnt = None
+    active_idx = None
+    if hasattr(sess, "tabs"):
+        try:
+            tabs = sess.tabs()
+            tab_cnt = len(tabs)
+            active_idx = next((t.get("index") for t in tabs if t.get("active")), 0)
+        except Exception:
+            pass
+    pending_tabs = len(getattr(sess, "_pending_new_pages", ()) or ())
+    pending_dlgs = len(getattr(sess, "_dialogs", ()) or ())
+    hwnd = getattr(sess, "hwnd", None)
+    fg_hwnd = None
+    if hwnd is not None and sys.platform == "win32":
+        try:
+            fg_hwnd = _foreground_info(hwnd).get("active_foreground_hwnd")
+        except Exception:
+            pass
+    return (url, tab_cnt, active_idx, pending_tabs, pending_dlgs, hwnd, fg_hwnd)
+
+
+def _nav_or_modal_shifted(before: tuple, sess, step_res: dict) -> bool:
+    """Return True when URL, tab count, active tab, dialog state, or foreground window changed."""
+    delta = step_res.get("state_delta") if isinstance(step_res, dict) else None
+    if isinstance(delta, dict) and ("url" in delta or "tabs" in delta):
+        return True
+    after = _snapshot_nav_state(sess)
+    return after != before

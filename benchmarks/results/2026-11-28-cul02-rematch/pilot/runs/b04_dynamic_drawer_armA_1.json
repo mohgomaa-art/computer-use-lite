@@ -1,0 +1,153 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b04_dynamic_drawer_armA_1",
+  "task": "b04_dynamic_drawer",
+  "arm": "armA",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 75812.16,
+  "codex_wall_ms": 75051.7,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18959,
+      "cached_input_tokens": 16000,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 201,
+      "reasoning_output_tokens": 113,
+      "total_tokens": 19160
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 32079,
+      "cached_input_tokens": 18816,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 61,
+      "reasoning_output_tokens": 32,
+      "total_tokens": 32140
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 32250,
+      "cached_input_tokens": 26452,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 52,
+      "reasoning_output_tokens": 12,
+      "total_tokens": 32302
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 32432,
+      "cached_input_tokens": 27788,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 38,
+      "reasoning_output_tokens": 9,
+      "total_tokens": 32470
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 32593,
+      "cached_input_tokens": 32256,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 63,
+      "reasoning_output_tokens": 23,
+      "total_tokens": 32656
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 32786,
+      "cached_input_tokens": 32384,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 32,
+      "reasoning_output_tokens": 14,
+      "total_tokens": 32818
+    }
+  ],
+  "input_tokens": 181099,
+  "cached_input_tokens": 153696,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 447,
+  "reasoning_output_tokens": 203,
+  "total_tokens": 181546,
+  "provider_cost_usd": 0.074646,
+  "provider_balance_after_usd": 762.0105369,
+  "provider_total_cost_after_usd": 37.9894631,
+  "tool_call_breakdown": {
+    "browser_snapshot": 2,
+    "browser_click": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_snapshot",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 167,
+      "obs_bytes": 167,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e2",
+        "element": "Toggle Menu button"
+      },
+      "obs_chars": 228,
+      "obs_bytes": 228,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_snapshot",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 202,
+      "obs_bytes": 202,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e5",
+        "element": "Export Audit button"
+      },
+      "obs_chars": 229,
+      "obs_bytes": 229,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "pilot/transcripts/b04_dynamic_drawer_armA_1.jsonl",
+  "stderr_log": "pilot/transcripts/b04_dynamic_drawer_armA_1.jsonl.stderr.log",
+  "raw_json": "pilot/runs/b04_dynamic_drawer_armA_1.json",
+  "prompt_sha256": "2aeeefda2e987161eaa44af8af6ac76e2fc7d46bba7a24d9c4092eb801ae1d7f"
+}

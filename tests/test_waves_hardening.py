@@ -391,14 +391,18 @@ def test_w2a_throughput_find_diff_batch_wait_auto_discover_and_clipboard(tmp_pat
     mgr = SessionManager()
     srv, _ = build_server(mgr)
     tools = {t.name: t for t in srv._tool_manager.list_tools()}
-    assert tools["discover"].parameters["properties"]["skip_unchanged_images"]["default"] is True
-    assert "mode" in tools["discover"].parameters["properties"]
-    assert "auto_discover" in tools["act"].parameters["properties"]
-    assert "auto_discover" in tools["click_at"].parameters["properties"]
-    assert "auto_discover" in tools["press_key"].parameters["properties"]
-    assert "auto_discover" in tools["scroll"].parameters["properties"]
+    assert tools["act"].parameters["properties"]["auto_discover"]["default"] is True
+    assert tools["click_at"].parameters["properties"]["auto_discover"]["default"] is True
+    assert tools["press_key"].parameters["properties"]["auto_discover"]["default"] is True
+    assert tools["scroll"].parameters["properties"]["auto_discover"]["default"] is True
     for tool_name in ("find", "act_batch", "wait_for"):
         assert tool_name in tools, f"Missing new MCP tool: {tool_name}"
+    with mock.patch.dict(os.environ, {"CUL_EXPOSE_LEGACY_DISCOVER": "1"}):
+        srv_leg, mgr_leg = build_server()
+        leg_tools = {t.name: t for t in srv_leg._tool_manager.list_tools()}
+        assert leg_tools["discover"].parameters["properties"]["skip_unchanged_images"]["default"] is True
+        assert "mode" in leg_tools["discover"].parameters["properties"]
+        asyncio.run(mgr_leg.close_all())
 
     # 2. clipboard input_mode accepted & clipboard backup/restore round-trip works
     assert state.validate_type_text_args("hello world", input_mode="clipboard") == "hello world"
@@ -976,10 +980,14 @@ def test_w4c_api_session_mcp_ground_blind_and_mark_id_click(tmp_path):
         mgr = session_manager.SessionManager()
         srv, _ = mcp_server.build_server(mgr)
         try:
-            # Verify discover + click_at tools accept ground_blind / mark_id
+            # Verify click_at accepts mark_id and legacy discover opt-in exposes ground_blind
             tools = {t.name: t for t in srv._tool_manager.list_tools()}
-            assert "ground_blind" in tools["discover"].parameters["properties"]
             assert "mark_id" in tools["click_at"].parameters["properties"]
+            with mock.patch.dict(os.environ, {"CUL_EXPOSE_LEGACY_DISCOVER": "1"}):
+                srv_leg, mgr_leg = mcp_server.build_server()
+                leg_tools = {t.name: t for t in srv_leg._tool_manager.list_tools()}
+                assert "ground_blind" in leg_tools["discover"].parameters["properties"]
+                await mgr_leg.close_all()
 
             # Test real headless BrowserSession via SessionManager using private/file allowance or patch validate_navigation_url
             sid = mgr._reserve_session_id()

@@ -1,11 +1,37 @@
-# Computer Use Lite — Benchmark Comparison (`v0.2.0a0`)
+# Computer Use Lite — Benchmark Comparison (`v0.2.0a0` & `0.2` Default Rematch)
 
 > [!IMPORTANT]
-> **Comparison Boundary:** Sections 1–2 now present the frozen **`180`-run hardened semantic-vs-semantic browser MCP benchmark (`2026-11-28-hardened`)** ([`analysis_summary.json`](../benchmarks/results/2026-11-28-hardened/analysis_summary.json), [`REPORT.md`](../benchmarks/results/2026-11-28-hardened/REPORT.md)), comparing `@playwright/mcp@0.0.86`, same-session historical `fdc92d9`, and `1f3976f` (`default`, `mode="diff"`, `act_batch`) — NOT Native OpenAI Computer Use (`@oai/sky`). Sections 3–6 preserve `post-fix-v1` & historical desktop status rendered from [../research_archive/benchmark_publication/benchmark_data.json](../research_archive/benchmark_publication/benchmark_data.json).
+> **Comparison Boundary:** Section 0 adds the **`108`-run CUL `0.2` Default Rematch (`2026-11-28-cul02-rematch`)** ([`analysis_summary.json`](../benchmarks/results/2026-11-28-cul02-rematch/analysis_summary.json), [`REPORT.md`](../benchmarks/results/2026-11-28-cul02-rematch/REPORT.md)) testing `feat/cul-0.2-phase3` @ `333c257` (all opt-in flags OFF) against `@playwright/mcp@0.0.86` and `fdc92d9` on `gpt-6.1-sol`. Sections 1–2 preserve the prior **`180`-run hardened benchmark (`2026-11-28-hardened`)** intact, and Sections 3–6 preserve `post-fix-v1` & historical desktop status rendered from [../research_archive/benchmark_publication/benchmark_data.json](../research_archive/benchmark_publication/benchmark_data.json).
+
+---
+
+## 0. CUL `0.2` Default Rematch (`108` Runs — `2026-11-28-cul02-rematch`)
+
+- **Protocol Adaptation, Spend & Confounds:** Same driver (`codex-cli 0.166.0`), model (`gpt-6.1-sol`, high reasoning — zero model swap vs Section 1), fixtures (`b01`–`b12`), and seed (`2040777688`) as `2026-11-28-hardened`, reduced from 5 arms (`180` runs) to **3 arms (`armA`, `armB`, `armC` × 12 tasks × 3 reps = `108` runs)** because CUL `0.2` removed `discover()` (`armD` obsolete) and made `act_batch` default (`armE` merged into `armC`). **Actual measured spend:** **`$13.979856` scored** + **`$0.654101` pilot** = **`$14.633955` total**. All `armC` opt-in/legacy flags (`CUL_ENABLE_REPLAY`, `CUL_ENABLE_CRAWLER`, `CUL_ENABLE_JS_QUERY`, `CUL_ENABLE_RUN_JS`, `CUL_ENABLE_VERBS`, `CUL_EXPOSE_LEGACY_DISCOVER`) were OFF. **Median tokens per task is the primary efficiency metric; wall time is confounded by slow upstream API latency.** `[VERIFIED]`
+- **Verdict — Does CUL `0.2` default close the `+47.80%` token gap? NO (`[VERIFIED]`):** CUL `0.2` default (`armC`) narrowed the overall median token overhead from `+47.80%` `[FROM OLD BENCHMARK]` down to **`+21.54%` overall arm medians** (`158,371.0` vs `130,303.0`, `n=32` `turn.completed` runs; **`+17.68%` matched-pair median diff**, paired diff `+21,375.0`, 95% bootstrap CI `[+3,973.0, +35,033.0]`, `10W/22L/0T` — still statistically significant), while dropping to **`33/36` (`91.67%`)** success (`2` step-0 180s provider timeouts + `1` `b12` bug where pre-open `IMAGES_UNCHANGED:true` hid `blind_0.png` and triggered `list_mcp_resources` `guard_violation`). Against same-session `fdc92d9` (`armB`, `201,114.0`), `armC` achieved **`-21.25%` overall (`-20.92%` paired)** (`CI [-61,128.0, -28,393.0]`, separated below zero). `[VERIFIED]`
+
+### Summary Table (`N = 36` Scheduled Runs per Arm, `gpt-6.1-sol`) `[VERIFIED]`
+
+| Arm | Engine / Commit | Success (`95%` Wilson CI) | Median Total Tokens (`Min`–`Max`, Sum) | Steps (`Turns`) | Median Wall `ms`† | Cost Total (`Med`) |
+|---|---|---|---:|---:|---:|---:|
+| `armA` | `@playwright/mcp@0.0.86` (`25` tools) | `36/36` (`100.00%`, `[90.36%, 100.00%]`) | `130,303.0` (`96,971`–`217,943`, `4.99M`) | `2.0` (`4.0`) | `29,364.04` | `$4.0380` (`$0.1147`) |
+| `armB` | CUL **old** `fdc92d9` (`11` tools) | `36/36` (`100.00%`, `[90.36%, 100.00%]`) | `201,114.0` (`126,194`–`330,404`, `7.66M`) | `4.0` (`6.0`) | `51,065.21` | `$5.0269` (`$0.1273`) |
+| `armC` | CUL `0.2` default `333c257` (`17` tools) | `33/36` (`91.67%`, `[78.17%, 97.13%]`) | `158,371.0` (`n=32`*; `115,633`–`217,292`, `5.05M`*) | `3.0` (`5.0`) | `46,956.89` | `$4.9150` (`$0.1167`) |
+
+*† Wall time is confounded by upstream Responses API latency. \* Including `b03_armC_2` passing rollout tokens (`157,177`) gives `n=33` median `158,170.0` (`+21.39%` overall vs `armA`); also adding aborted `b12_armC_2` (`217,033`) gives `n=34` median `158,371.0` (`+21.54%` overall).*
+
+### Indicative Cross-Benchmark Delta-of-Deltas (`108`-Run `333c257` vs. Old `180`-Run `1f3976f`)
+
+- **Remaining Drivers (`[VERIFIED]`):** `list_sessions()` was still called on `14/36` `armC` runs, auto-discovered `act`/`act_batch` payloads grew observation text (`76,371` total chars vs `22,221` `armA`), and `armC` enforced `SafetyPolicy` `PermissionDenied` retries (`3/3` on `b01`).
+- **Fairness Caveat (`[VERIFIED]`):** `armA` (`@playwright/mcp@0.0.86`) invoked `browser_run_code_unsafe` **`12` times across `12/36` runs** (`b03`, `b05`, `b07`, `b08`, `b09`, `b12`), whereas `armC` kept `CUL_ENABLE_RUN_JS=0` and `CUL_ENABLE_JS_QUERY=0` (default build flags OFF).
+- **Indicative Delta-of-Deltas:** Overall median token overhead vs `armA` shifted from **`+47.80%`** `[FROM OLD BENCHMARK]` (`1f3976f`, `192,133.5` vs `130,000.0`) to **`+21.54%` overall / `+17.68%` matched-pair** `[VERIFIED]` (`333c257`, `158,371.0` vs `130,303.0`) — an indicative **`-26.26 pp` (`-32,463.5` paired median tokens)** reduction, alongside `-8.33 pp` success (`33/36` vs `36/36`) and higher total USD (`$4.9150` vs `$4.0380`). Treat cross-session deltas as indicative only (see [REPORT.md](../benchmarks/results/2026-11-28-cul02-rematch/REPORT.md#L52-L65)).
+- **Part C Post-Fix Rematch (`NOT RUN` — Budget Approval Pending):** [`2026-11-29-cul02-fix-rematch`](../benchmarks/results/2026-11-29-cul02-fix-rematch/PROTOCOL.md) stages the identical `108`-run protocol targeting `feat/cul02-session-id-efficiency` (where Part A first-obs image delivery and Part B inline `session_id` / `active_session_ids` are verified in unit/MCP tests `tests/test_first_obs_image_delivery.py` and `tests/test_session_id_efficiency.py`); **Part C itself is `NOT RUN`** (`paid_api_calls: 0`), and the `~$14.63` budget line is an estimate based on the completed `2026-11-28-cul02-rematch` `$14.633955` measured spend (proposed `$25.00` cap awaiting approval). Note `FIG-01`–`FIG-05` render the completed `2026-11-28-cul02-rematch` (`333c257`) primary metrics alongside clearly separated `180`-run (`1f3976f`) & `2026-11-26` history.
 
 ---
 
 ## 1. Hardened Browser Agent Benchmark (`180` Runs — `2026-11-28-hardened`)
+
+> **Figure Scope Note:** Embedded graphics `FIG-01`–`FIG-04` plot both Section 0's `108`-run CUL `0.2` rematch (`2026-11-28-cul02-rematch`) and this section's preserved `180`-run (`1f3976f`) baseline; Part C (`2026-11-29-cul02-fix-rematch`) is **`NOT RUN`**.
 
 ### FIG-01 — Browser Task Success Rate
 ![FIG-01 Browser Task Success Rate](assets/benchmarks/fig-01-browser-success.svg)
@@ -71,7 +97,9 @@
 
 ---
 
-## 5. Post-Fix Comparative Regression & MCP Replay (`FIG-10`, `0d19a9e` vs `v0.2.0a0`)
+## 5. `v0.2.0a0 @ a33a8f2` Regression & Scripted MCP Replay (`FIG-10`, Track A & B2, Separate from Unrun Part C)
+
+> **What this is:** Author-written deterministic regression checks (`Track A`) and scripted stdio MCP replay (`Track B2`, non-LLM) from [`research/benchmarks/post-fix-v1/REPORT.md`](../research/benchmarks/post-fix-v1/REPORT.md) (`0d19a9e` vs `a33a8f2`). Live-LLM `Track B1` was `NOT_RUN`, and Part C (`2026-11-29-cul02-fix-rematch`) is **`NOT RUN`**.
 
 ![FIG-10 Post-Fix Verification & MCP Replay](assets/benchmarks/fig-10-post-fix-regression-mcp.svg)
 
@@ -82,7 +110,7 @@
 
 ---
 
-## 6. Engine Latency, Transport Tradeoff & Cursor `rAF` (`FIG-11`, Track C `N = 10`)
+## 6. `v0.2.0a0 @ a33a8f2` Deterministic Engine Latency, Transport & Cursor `rAF` (`FIG-11`, Track C `N = 10`)
 
 ![FIG-11 Engine Latency & Transport Tradeoff](assets/benchmarks/fig-11-post-fix-engine-perf.svg)
 

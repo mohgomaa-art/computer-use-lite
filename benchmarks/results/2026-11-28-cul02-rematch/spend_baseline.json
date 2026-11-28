@@ -1,0 +1,10 @@
+{
+  "protocol_sha256": "d070a2ac3b8b5318223ef1c3c8fde5757900caf64f98df36617f3e5c3bd44c19",
+  "start_usage": {
+    "balance_usd": 762.437645,
+    "today_cost_usd": 6.013693,
+    "total_cost_usd": 37.562355,
+    "requests": 1466
+  },
+  "spend_cap_usd": 35.0
+}

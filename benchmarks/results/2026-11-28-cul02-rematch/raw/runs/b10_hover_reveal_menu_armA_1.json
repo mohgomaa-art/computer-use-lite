@@ -1,0 +1,113 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b10_hover_reveal_menu_armA_1",
+  "task": "b10_hover_reveal_menu",
+  "arm": "armA",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 23897.21,
+  "codex_wall_ms": 23100.95,
+  "steps": 2,
+  "tool_calls": 2,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 4,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18804,
+      "cached_input_tokens": 15872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 59,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18863
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 28620,
+      "cached_input_tokens": 18688,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 35,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 28655
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 28771,
+      "cached_input_tokens": 23686,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 35,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 28806
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 28922,
+      "cached_input_tokens": 23788,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 16,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 28938
+    }
+  ],
+  "input_tokens": 105117,
+  "cached_input_tokens": 82034,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 145,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 105262,
+  "provider_cost_usd": 0.055819,
+  "provider_balance_after_usd": 750.3762516,
+  "provider_total_cost_after_usd": 49.6237484,
+  "tool_call_breakdown": {
+    "browser_hover": 1,
+    "browser_click": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_hover",
+      "status": "completed",
+      "arguments": {
+        "target": "text=Hover Options",
+        "element": "Hover Options"
+      },
+      "obs_chars": 213,
+      "obs_bytes": 213,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "text=Download JSON",
+        "element": "Download JSON"
+      },
+      "obs_chars": 213,
+      "obs_bytes": 213,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b10_hover_reveal_menu_armA_1.jsonl",
+  "stderr_log": "raw/transcripts/b10_hover_reveal_menu_armA_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b10_hover_reveal_menu_armA_1.json",
+  "prompt_sha256": "d72ec9489714d4a5a2f5b97d43e158cde19e29c65522087f4d3bee87b82a9829"
+}

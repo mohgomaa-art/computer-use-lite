@@ -1,0 +1,121 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b11_dense_90_grid_filter_armA_1",
+  "task": "b11_dense_90_grid_filter",
+  "arm": "armA",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 54366.82,
+  "codex_wall_ms": 53666.45,
+  "steps": 2,
+  "tool_calls": 2,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 5,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 30097,
+      "cached_input_tokens": 14643,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 101,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30198
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 27589,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 282,
+      "reasoning_output_tokens": 250,
+      "total_tokens": 27871
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 31982,
+      "cached_input_tokens": 27410,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 112,
+      "reasoning_output_tokens": 76,
+      "total_tokens": 32094
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 32309,
+      "cached_input_tokens": 31890,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 74,
+      "reasoning_output_tokens": 32,
+      "total_tokens": 32383
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 32514,
+      "cached_input_tokens": 32146,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 10,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 32524
+    }
+  ],
+  "input_tokens": 154491,
+  "cached_input_tokens": 106089,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 579,
+  "reasoning_output_tokens": 358,
+  "total_tokens": 155070,
+  "provider_cost_usd": 0.113203,
+  "provider_balance_after_usd": 755.4182091,
+  "provider_total_cost_after_usd": 44.5817909,
+  "tool_call_breakdown": {
+    "browser_find": 1,
+    "browser_click": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_find",
+      "status": "completed",
+      "arguments": {
+        "text": "Task #74"
+      },
+      "obs_chars": 397,
+      "obs_bytes": 397,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e78",
+        "element": "Task #74 button"
+      },
+      "obs_chars": 225,
+      "obs_bytes": 225,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b11_dense_90_grid_filter_armA_1.jsonl",
+  "stderr_log": "raw/transcripts/b11_dense_90_grid_filter_armA_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b11_dense_90_grid_filter_armA_1.json",
+  "prompt_sha256": "00fcb805167b8abaf3f833d3f12fd6386311ac6693b1a33bb76e6a7879c6a61a"
+}

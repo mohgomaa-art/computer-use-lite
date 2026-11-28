@@ -1,0 +1,138 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b09_cross_origin_oopif_armC_1",
+  "task": "b09_cross_origin_oopif",
+  "arm": "armC",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 48370.83,
+  "codex_wall_ms": 47698.42,
+  "steps": 3,
+  "tool_calls": 3,
+  "shell_commands": 0,
+  "cul_tool_calls": 3,
+  "api_turns": 5,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 30082,
+      "cached_input_tokens": 12697,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 102,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30184
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 22755,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 193,
+      "reasoning_output_tokens": 164,
+      "total_tokens": 22948
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 23077,
+      "cached_input_tokens": 22546,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 57,
+      "reasoning_output_tokens": 15,
+      "total_tokens": 23134
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 23288,
+      "cached_input_tokens": 22930,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 116,
+      "reasoning_output_tokens": 54,
+      "total_tokens": 23404
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 23693,
+      "cached_input_tokens": 23186,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 65,
+      "reasoning_output_tokens": 44,
+      "total_tokens": 23758
+    }
+  ],
+  "input_tokens": 122895,
+  "cached_input_tokens": 81359,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 533,
+  "reasoning_output_tokens": 277,
+  "total_tokens": 123428,
+  "provider_cost_usd": 0.096538,
+  "provider_balance_after_usd": 761.2820047,
+  "provider_total_cost_after_usd": 38.7179953,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "navigate": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 2,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "navigate",
+      "status": "completed",
+      "arguments": {
+        "action": "observe",
+        "session_id": "s1",
+        "auto_discover": true
+      },
+      "obs_chars": 256,
+      "obs_bytes": 256,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "action": "click",
+        "element_id": "e1",
+        "revision": 2,
+        "session_id": "s1",
+        "intent": "Click Acknowledge Alert inside the embedded cross-origin frame"
+      },
+      "obs_chars": 677,
+      "obs_bytes": 677,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b09_cross_origin_oopif_armC_1.jsonl",
+  "stderr_log": "raw/transcripts/b09_cross_origin_oopif_armC_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b09_cross_origin_oopif_armC_1.json",
+  "prompt_sha256": "17b67317d47897101c312b530b7bc4a193839684ad58ec7481dcb8deccd92339"
+}

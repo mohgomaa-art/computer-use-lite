@@ -89,6 +89,82 @@ def redact_value(value, *, is_secret: bool = False):
 
 
 GENESIS_HASH = "0" * 64
+_LEDGER_TIPS: dict[Path, tuple[int, str, int]] = {}
+
+
+def resolve_persistent_audit_path(explicit_path=None) -> Path | None:
+    """Resolve optional host-configured persistent audit JSONL ledger path."""
+    raw = str(explicit_path or os.environ.get("CUL_AUDIT_LOG_PATH", "") or "").strip()
+    return Path(raw) if raw else None
+
+
+def scrub_audit_entry(entry: dict) -> dict:
+    """Return a copy of an audit entry with plaintext secret values redacted."""
+    sanitized = dict(entry)
+    raw_val = sanitized.pop("value", None)
+    is_secret = bool(sanitized.pop("is_secret", False))
+    if raw_val is not None:
+        sanitized.update(redact_value(raw_val, is_secret=is_secret))
+    elif is_secret:
+        sanitized["value_redacted"] = True
+    sanitized.setdefault("at", time.strftime("%Y-%m-%dT%H:%M:%S"))
+    return sanitized
+
+
+def _read_audit_tip(audit_path: Path) -> tuple[int, str]:
+    if not audit_path.exists():
+        return 1, GENESIS_HASH
+    try:
+        lines = [ln for ln in audit_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        if not lines:
+            return 1, GENESIS_HASH
+        last = json.loads(lines[-1])
+        return int(last.get("seq", len(lines))) + 1, str(last.get("entry_hash") or GENESIS_HASH)
+    except Exception:
+        return 1, GENESIS_HASH
+
+
+def _append_audit_record_to_file(
+    audit_path: Path,
+    entry: dict,
+    *,
+    hmac_key: bytes,
+    key_id: str,
+) -> dict:
+    """Append one hash-chained + HMAC-signed record to audit_path (caller holds _LOCK)."""
+    audit_path.parent.mkdir(parents=True, exist_ok=True)
+    resolved = audit_path.resolve()
+    cur_size = audit_path.stat().st_size if audit_path.exists() else 0
+    cached = _LEDGER_TIPS.get(resolved)
+    if cached is not None and cached[2] == cur_size:
+        next_seq, prev_hash, _ = cached
+    else:
+        next_seq, prev_hash = _read_audit_tip(audit_path)
+    record = {
+        "seq": next_seq,
+        "prev_hash": prev_hash,
+        "key_id": key_id,
+        **entry,
+    }
+    entry_hash = _compute_entry_hash(record)
+    record["entry_hash"] = entry_hash
+    record["hmac"] = hmac.new(hmac_key, entry_hash.encode("ascii"), hashlib.sha256).hexdigest()
+    line = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+    with open(audit_path, "a", encoding="utf-8") as af:
+        af.write(line)
+        af.flush()
+    _LEDGER_TIPS[resolved] = (next_seq + 1, entry_hash, audit_path.stat().st_size)
+    return record
+
+
+def append_audit_event(audit_path, entry: dict, *, hmac_key: bytes | None = None) -> dict:
+    """Thread-safely append a scrubbed hash-chained event to an audit JSONL path."""
+    path = Path(audit_path)
+    sanitized = scrub_audit_entry(entry)
+    key_bytes = bytes(hmac_key) if hmac_key is not None else _EPHEMERAL_HMAC_KEY
+    key_id = hashlib.sha256(key_bytes).hexdigest()[:8]
+    with _LOCK:
+        return _append_audit_record_to_file(path, sanitized, hmac_key=key_bytes, key_id=key_id)
 
 
 class AuditTamperError(ValueError):
@@ -150,9 +226,10 @@ def verify_audit_chain(audit_path, *, hmac_key: bytes | None = None, strict: boo
 
 
 class TaskState:
-    def __init__(self, path=None, fsync=True, *, audit_path=None, hmac_key: bytes | None = None):
+    def __init__(self, path=None, fsync=True, *, audit_path=None, hmac_key: bytes | None = None, extra_audit_path=None):
         self.path = Path(path or DEFAULT_PATH)
         self.audit_path = Path(audit_path) if audit_path is not None else self.path.with_suffix(".audit.jsonl")
+        self._extra_audit_path = extra_audit_path
         self.fsync = bool(fsync)
         self._hmac_key = bytes(hmac_key) if hmac_key is not None else _EPHEMERAL_HMAC_KEY
         self._key_id = hashlib.sha256(self._hmac_key).hexdigest()[:8]
@@ -164,42 +241,38 @@ class TaskState:
                     self.data = loaded
             except (OSError, ValueError):
                 pass
-        self._next_seq = 1
-        self._last_hash = GENESIS_HASH
-        self._load_chain_tip()
+        self._next_seq, self._last_hash = _read_audit_tip(self.audit_path)
         snapshot.ensure_min_revision(self.data.get("revision", 0))
 
     def _load_chain_tip(self) -> None:
-        if not self.audit_path.exists():
-            return
-        try:
-            lines = [ln for ln in self.audit_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-            if not lines:
-                return
-            last = json.loads(lines[-1])
-            self._next_seq = int(last.get("seq", len(lines))) + 1
-            self._last_hash = str(last.get("entry_hash") or GENESIS_HASH)
-        except Exception:
-            pass
+        self._next_seq, self._last_hash = _read_audit_tip(self.audit_path)
 
     def _append_audit_entry(self, entry: dict) -> dict:
-        self.audit_path.parent.mkdir(parents=True, exist_ok=True)
-        record = {
-            "seq": self._next_seq,
-            "prev_hash": self._last_hash,
-            "key_id": self._key_id,
-            **entry,
-        }
-        entry_hash = _compute_entry_hash(record)
-        record["entry_hash"] = entry_hash
-        record["hmac"] = hmac.new(self._hmac_key, entry_hash.encode("ascii"), hashlib.sha256).hexdigest()
-        line = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
-        with open(self.audit_path, "a", encoding="utf-8") as af:
-            af.write(line)
-            af.flush()
-        self._next_seq += 1
-        self._last_hash = entry_hash
+        record = _append_audit_record_to_file(
+            self.audit_path,
+            entry,
+            hmac_key=self._hmac_key,
+            key_id=self._key_id,
+        )
+        self._next_seq = int(record["seq"]) + 1
+        self._last_hash = str(record["entry_hash"])
         return record
+
+    def _mirror_persistent_audit(self, entry: dict) -> None:
+        extra = resolve_persistent_audit_path(self._extra_audit_path)
+        if extra is None:
+            return
+        try:
+            if extra.resolve() == self.audit_path.resolve():
+                return
+        except OSError:
+            pass
+        _append_audit_record_to_file(
+            extra,
+            entry,
+            hmac_key=self._hmac_key,
+            key_id=self._key_id,
+        )
 
     def verify_audit_chain(self, *, strict: bool = False) -> dict:
         """Verify integrity of this TaskState's append-only hash-chained audit ledger."""
@@ -226,15 +299,16 @@ class TaskState:
                 tmp_path.unlink(missing_ok=True)
                 raise
 
+    def append_event(self, entry: dict) -> dict:
+        """Append a scrubbed audit event (without bloating action state list) to session + persistent ledgers."""
+        sanitized = scrub_audit_entry(entry)
+        with _LOCK:
+            rec = self._append_audit_entry(sanitized)
+            self._mirror_persistent_audit(sanitized)
+        return rec
+
     def record_action(self, entry):
-        sanitized = dict(entry)
-        raw_val = sanitized.pop("value", None)
-        is_secret = bool(sanitized.pop("is_secret", False))
-        if raw_val is not None:
-            sanitized.update(redact_value(raw_val, is_secret=is_secret))
-        elif is_secret:
-            sanitized["value_redacted"] = True
-        sanitized["at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        sanitized = scrub_audit_entry(entry)
         with _LOCK:
             self.data.setdefault("actions", []).append(sanitized)
             self.data["actions"] = self.data["actions"][-100:]
@@ -242,6 +316,7 @@ class TaskState:
             if rev is not None:
                 self.data["revision"] = max(int(self.data.get("revision", 0)), int(rev))
             self._append_audit_entry(sanitized)
+            self._mirror_persistent_audit(sanitized)
         self.save()
         return sanitized
 

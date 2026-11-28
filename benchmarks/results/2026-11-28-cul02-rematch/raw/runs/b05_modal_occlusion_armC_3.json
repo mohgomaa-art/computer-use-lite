@@ -1,0 +1,161 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b05_modal_occlusion_armC_3",
+  "task": "b05_modal_occlusion",
+  "arm": "armC",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 39472.59,
+  "codex_wall_ms": 38653.5,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18799,
+      "cached_input_tokens": 15872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 60,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18859
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 30099,
+      "cached_input_tokens": 18688,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30121
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 30242,
+      "cached_input_tokens": 24982,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 31,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30273
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 30416,
+      "cached_input_tokens": 26072,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 41,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30457
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 30790,
+      "cached_input_tokens": 26038,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 41,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30831
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 31124,
+      "cached_input_tokens": 30720,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 20,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31144
+    }
+  ],
+  "input_tokens": 171470,
+  "cached_input_tokens": 142372,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 215,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 171685,
+  "provider_cost_usd": 0.074583,
+  "provider_balance_after_usd": 747.9221207,
+  "provider_total_cost_after_usd": 52.0778793,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "navigate": 1,
+    "act": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 3,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "navigate",
+      "status": "completed",
+      "arguments": {
+        "action": "observe",
+        "session_id": "s1"
+      },
+      "obs_chars": 254,
+      "obs_bytes": 254,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "action": "click",
+        "element_id": "e1",
+        "revision": 2,
+        "session_id": "s1"
+      },
+      "obs_chars": 844,
+      "obs_bytes": 844,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "action": "click",
+        "element_id": "e2",
+        "revision": 4,
+        "session_id": "s1"
+      },
+      "obs_chars": 746,
+      "obs_bytes": 746,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b05_modal_occlusion_armC_3.jsonl",
+  "stderr_log": "raw/transcripts/b05_modal_occlusion_armC_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b05_modal_occlusion_armC_3.json",
+  "prompt_sha256": "f535f63c27d52bb26f13d7ba228856d55c0c81019e2b783d982c7fae3e9f6f5e"
+}

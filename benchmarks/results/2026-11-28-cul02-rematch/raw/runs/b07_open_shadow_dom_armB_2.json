@@ -1,0 +1,165 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b07_open_shadow_dom_armB_2",
+  "task": "b07_open_shadow_dom",
+  "arm": "armB",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 72543.76,
+  "codex_wall_ms": 71791.21,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33217,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 72,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33289
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 43595,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 43617
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 25117,
+      "cached_input_tokens": 14098,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 76,
+      "reasoning_output_tokens": 32,
+      "total_tokens": 25193
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 32611,
+      "cached_input_tokens": 24978,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 106,
+      "reasoning_output_tokens": 51,
+      "total_tokens": 32717
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 32840,
+      "cached_input_tokens": 32658,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 59,
+      "reasoning_output_tokens": 12,
+      "total_tokens": 32899
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 33006,
+      "cached_input_tokens": 32658,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 29,
+      "reasoning_output_tokens": 21,
+      "total_tokens": 33035
+    }
+  ],
+  "input_tokens": 200386,
+  "cached_input_tokens": 104392,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 364,
+  "reasoning_output_tokens": 116,
+  "total_tokens": 200750,
+  "provider_cost_usd": 0.206067,
+  "provider_balance_after_usd": 752.0173382,
+  "provider_total_cost_after_usd": 47.9826618,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 226,
+      "obs_bytes": 226,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "max_elements": 100,
+        "export_crops": true,
+        "include_blind_images": true
+      },
+      "obs_chars": 311,
+      "obs_bytes": 311,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 12152,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "action": "type",
+        "value": "ops-win",
+        "clear": true,
+        "revision": 2
+      },
+      "obs_chars": 205,
+      "obs_bytes": 205,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "action": "click",
+        "revision": 3
+      },
+      "obs_chars": 178,
+      "obs_bytes": 178,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b07_open_shadow_dom_armB_2.jsonl",
+  "stderr_log": "raw/transcripts/b07_open_shadow_dom_armB_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b07_open_shadow_dom_armB_2.json",
+  "prompt_sha256": "ee92908f6ec51ea1c97000be632de2a944a07876021955275882fb007de606a0"
+}

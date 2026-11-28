@@ -1,0 +1,88 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b07_open_shadow_dom_armA_2",
+  "task": "b07_open_shadow_dom",
+  "arm": "armA",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 23775.64,
+  "codex_wall_ms": 22866.05,
+  "steps": 1,
+  "tool_calls": 1,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 3,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33217,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 68,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33285
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 43042,
+      "cached_input_tokens": 33133,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 101,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 43143
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 43305,
+      "cached_input_tokens": 33225,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 21,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 43326
+    }
+  ],
+  "input_tokens": 119564,
+  "cached_input_tokens": 66358,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 190,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 119754,
+  "provider_cost_usd": 0.114948,
+  "provider_balance_after_usd": 751.0677393,
+  "provider_total_cost_after_usd": 48.9322607,
+  "tool_call_breakdown": {
+    "browser_run_code_unsafe": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_run_code_unsafe",
+      "status": "completed",
+      "arguments": {
+        "code": "async (page) => { await page.getByRole('textbox', { name: 'Workspace Tag', exact: true }).fill('ops-win'); await page.getByRole('button', { name: 'Sync Shadow Profile', exact: true }).click(); return { attempted: true, text: await page.locator('body').innerText() }; }"
+      },
+      "obs_chars": 417,
+      "obs_bytes": 417,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b07_open_shadow_dom_armA_2.jsonl",
+  "stderr_log": "raw/transcripts/b07_open_shadow_dom_armA_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b07_open_shadow_dom_armA_2.json",
+  "prompt_sha256": "ee92908f6ec51ea1c97000be632de2a944a07876021955275882fb007de606a0"
+}

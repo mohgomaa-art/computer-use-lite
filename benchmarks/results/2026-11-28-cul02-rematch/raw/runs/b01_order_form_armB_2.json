@@ -1,0 +1,271 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b01_order_form_armB_2",
+  "task": "b01_order_form",
+  "arm": "armB",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 52541.16,
+  "codex_wall_ms": 51864.66,
+  "steps": 9,
+  "tool_calls": 9,
+  "shell_commands": 0,
+  "cul_tool_calls": 9,
+  "api_turns": 9,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18801,
+      "cached_input_tokens": 15872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 69,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18870
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 28888,
+      "cached_input_tokens": 18688,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 28910
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 29024,
+      "cached_input_tokens": 28800,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 58,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29082
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 30355,
+      "cached_input_tokens": 25183,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 116,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30471
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 30726,
+      "cached_input_tokens": 30080,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 59,
+      "reasoning_output_tokens": 20,
+      "total_tokens": 30785
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 30971,
+      "cached_input_tokens": 30720,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 49,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31020
+    },
+    {
+      "turn_index": 7,
+      "input_tokens": 31144,
+      "cached_input_tokens": 26732,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 32,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31176
+    },
+    {
+      "turn_index": 8,
+      "input_tokens": 31362,
+      "cached_input_tokens": 26885,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 40,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31402
+    },
+    {
+      "turn_index": 9,
+      "input_tokens": 31551,
+      "cached_input_tokens": 25906,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 26,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31577
+    }
+  ],
+  "input_tokens": 262822,
+  "cached_input_tokens": 228866,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 471,
+  "reasoning_output_tokens": 20,
+  "total_tokens": 263293,
+  "provider_cost_usd": 0.095509,
+  "provider_balance_after_usd": 761.0209959,
+  "provider_total_cost_after_usd": 38.9790041,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 3,
+    "act": 5
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 3,
+  "discover_diff_calls": 0,
+  "errors_by_type": {
+    "StaleElementError": 2
+  },
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 226,
+      "obs_bytes": 226,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1"
+      },
+      "obs_chars": 350,
+      "obs_bytes": 350,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 14644,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "action": "type",
+        "value": "Alice",
+        "clear": true,
+        "revision": 2
+      },
+      "obs_chars": 220,
+      "obs_bytes": 220,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "failed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "action": "type",
+        "value": "ORD-77",
+        "clear": true,
+        "revision": 2
+      },
+      "obs_chars": 200,
+      "obs_bytes": 200,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": "StaleElementError"
+    },
+    {
+      "tool": "act",
+      "status": "failed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e3",
+        "action": "click",
+        "revision": 2
+      },
+      "obs_chars": 200,
+      "obs_bytes": 200,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": "StaleElementError"
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "include_blind_images": false
+      },
+      "obs_chars": 350,
+      "obs_bytes": 350,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "action": "type",
+        "value": "ORD-77",
+        "clear": true,
+        "revision": 4
+      },
+      "obs_chars": 220,
+      "obs_bytes": 220,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "include_blind_images": false
+      },
+      "obs_chars": 350,
+      "obs_bytes": 350,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e3",
+        "action": "click",
+        "revision": 6
+      },
+      "obs_chars": 309,
+      "obs_bytes": 309,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b01_order_form_armB_2.jsonl",
+  "stderr_log": "raw/transcripts/b01_order_form_armB_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b01_order_form_armB_2.json",
+  "prompt_sha256": "c3394b142f93ada8ef82a529ac31ee989310e92d17783938e098a1b70234975b"
+}

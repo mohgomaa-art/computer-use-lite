@@ -1,0 +1,154 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b01_order_form_armC_2",
+  "task": "b01_order_form",
+  "arm": "armC",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 32823.62,
+  "codex_wall_ms": 32174.33,
+  "steps": 3,
+  "tool_calls": 3,
+  "shell_commands": 0,
+  "cul_tool_calls": 3,
+  "api_turns": 5,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33210,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 66,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33276
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 44236,
+      "cached_input_tokens": 33126,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 25,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44261
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 44443,
+      "cached_input_tokens": 36090,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 72,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44515
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 45223,
+      "cached_input_tokens": 44359,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 126,
+      "reasoning_output_tokens": 68,
+      "total_tokens": 45349
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 45693,
+      "cached_input_tokens": 45139,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 26,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 45719
+    }
+  ],
+  "input_tokens": 212805,
+  "cached_input_tokens": 158714,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 315,
+  "reasoning_output_tokens": 68,
+  "total_tokens": 213120,
+  "provider_cost_usd": 0.127203,
+  "provider_balance_after_usd": 759.7022247,
+  "provider_total_cost_after_usd": 40.2977753,
+  "tool_call_breakdown": {
+    "navigate": 1,
+    "act_batch": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 3,
+  "discover_full_calls": 3,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "navigate",
+      "status": "completed",
+      "arguments": {
+        "action": "observe"
+      },
+      "obs_chars": 346,
+      "obs_bytes": 346,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act_batch",
+      "status": "failed",
+      "arguments": {
+        "revision": 2,
+        "steps": [
+          {
+            "action": "type",
+            "element_id": "e1",
+            "value": "Alice"
+          },
+          {
+            "action": "type",
+            "element_id": "e2",
+            "value": "ORD-77"
+          },
+          {
+            "action": "click",
+            "element_id": "e3"
+          }
+        ]
+      },
+      "obs_chars": 2007,
+      "obs_bytes": 2007,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "action": "click",
+        "element_id": "e3",
+        "revision": 5,
+        "confirm": true,
+        "intent": "Place the order with Customer Name Alice and Order Code ORD-77 as requested."
+      },
+      "obs_chars": 876,
+      "obs_bytes": 876,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b01_order_form_armC_2.jsonl",
+  "stderr_log": "raw/transcripts/b01_order_form_armC_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b01_order_form_armC_2.json",
+  "prompt_sha256": "c3394b142f93ada8ef82a529ac31ee989310e92d17783938e098a1b70234975b"
+}

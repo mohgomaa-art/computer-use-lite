@@ -67,11 +67,11 @@ export const Fig11PostFixEnginePerf: React.FC = () => {
   return (
     <FigureFrame
       figureNumber="FIG-11"
-      title="Engine Latency, Transport Tradeoff & Cursor rAF Profile (Track C, N = 10)"
+      title="Engine Latency & Cursor rAF Profile (v0.2.0a0 Track C, N = 10)"
       subtitle="Comparing baseline 0d19a9e DirectWS, fixed v0.2.0a0 Pipe default (secure), and DirectWS opt-in"
       units="milliseconds (p50) & DOM rebuild count"
       sampleSize="N = 10 reps per condition (Win11)"
-      methodologyNote="Measured with isolated subprocesses & psutil RSS sampling across standard forms, 90-grid, 2,500-cell tables, OOPIFs, hover settle, and Chrome cursor sweeps."
+      methodologyNote="Deterministic engine-perf measurements (@ a33a8f2, non-LLM) via isolated subprocesses & psutil RSS across forms, 90-grid, 2,500-cell tables, OOPIFs, hover settle, and Chrome cursor sweeps."
       sourceRef="benchmark_data.json -> post_fix_evaluation.track_c_perf_n10 | research/benchmarks/post-fix-v1/raw/track_c_results.jsonl"
       caveatText="Disabling DirectWS by default eliminates unauthenticated localhost CDP TCP exposure at higher extreme 2,500-node Pipe latency; CUL_MCP_DIRECT_WS=1 recovers 152.43 ms p50."
       legend={[
@@ -101,7 +101,7 @@ export const Fig11PostFixEnginePerf: React.FC = () => {
                 <text x={0} y={10} fill={PALETTE.textSecondary} fontSize={11} fontWeight={600}>
                   {b.label}
                 </text>
-                <rect x={0} y={16} width={200} height={18} rx={3} fill="#FFFFFF" stroke={PALETTE.rule} strokeWidth={0.8} />
+                <rect x={0} y={16} width={200} height={18} rx={3} fill={PALETTE.surfaceSubtle} stroke={PALETTE.rule} strokeWidth={0.8} />
                 <rect x={0} y={16} width={bw} height={18} rx={3} fill={b.fill} />
                 <text x={206} y={29} fill={b.text} fontFamily={FONTS.mono} fontSize={11} fontWeight={700}>
                   {p.unit === "ms" ? `${b.val.toFixed(1)}` : `${b.val}`}
@@ -110,7 +110,7 @@ export const Fig11PostFixEnginePerf: React.FC = () => {
             );
           })}
 
-          <rect x={16} y={244} width={244} height={30} rx={4} fill="#FFFFFF" stroke={PALETTE.rule} strokeWidth={1} />
+          <rect x={16} y={244} width={244} height={30} rx={4} fill={PALETTE.bg} stroke={PALETTE.rule} strokeWidth={1} />
           <text x={24} y={263} fill={PALETTE.culDark} fontFamily={FONTS.mono} fontSize={10.2} fontWeight={700}>
             {p.note}
           </text>

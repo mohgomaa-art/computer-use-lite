@@ -1,0 +1,88 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b09_cross_origin_oopif_armA_3",
+  "task": "b09_cross_origin_oopif",
+  "arm": "armA",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 24934.84,
+  "codex_wall_ms": 24250.92,
+  "steps": 1,
+  "tool_calls": 1,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 3,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33211,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 62,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33273
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 43029,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 128,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 43157
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 43359,
+      "cached_input_tokens": 33127,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 18,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 43377
+    }
+  ],
+  "input_tokens": 119599,
+  "cached_input_tokens": 33127,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 208,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 119807,
+  "provider_cost_usd": 0.178337,
+  "provider_balance_after_usd": 761.3785426,
+  "provider_total_cost_after_usd": 38.6214574,
+  "tool_call_breakdown": {
+    "browser_run_code_unsafe": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_run_code_unsafe",
+      "status": "completed",
+      "arguments": {
+        "code": "async (page) => { for (const frame of page.frames()) { if (frame === page.mainFrame()) continue; const button = frame.getByRole('button', { name: 'Acknowledge Alert', exact: true }); if (await button.count()) { await button.click({ timeout: 5000 }); return { clicked: true, frameUrl: frame.url() }; } } return { clicked: false, frames: page.frames().map(f => f.url()) }; }"
+      },
+      "obs_chars": 549,
+      "obs_bytes": 549,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b09_cross_origin_oopif_armA_3.jsonl",
+  "stderr_log": "raw/transcripts/b09_cross_origin_oopif_armA_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b09_cross_origin_oopif_armA_3.json",
+  "prompt_sha256": "17b67317d47897101c312b530b7bc4a193839684ad58ec7481dcb8deccd92339"
+}

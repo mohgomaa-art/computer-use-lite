@@ -1,0 +1,184 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b01_order_form_armC_3",
+  "task": "b01_order_form",
+  "arm": "armC",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 90985.77,
+  "codex_wall_ms": 90323.63,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 14585,
+      "cached_input_tokens": 6988,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 240,
+      "reasoning_output_tokens": 191,
+      "total_tokens": 14825
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 26585,
+      "cached_input_tokens": 8678,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 75,
+      "reasoning_output_tokens": 47,
+      "total_tokens": 26660
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 26789,
+      "cached_input_tokens": 13405,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 57,
+      "reasoning_output_tokens": 15,
+      "total_tokens": 26846
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 26781,
+      "cached_input_tokens": 11666,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 234,
+      "reasoning_output_tokens": 124,
+      "total_tokens": 27015
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 27731,
+      "cached_input_tokens": 26642,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 165,
+      "reasoning_output_tokens": 80,
+      "total_tokens": 27896
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 28248,
+      "cached_input_tokens": 27538,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 44,
+      "reasoning_output_tokens": 36,
+      "total_tokens": 28292
+    }
+  ],
+  "input_tokens": 150719,
+  "cached_input_tokens": 94917,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 815,
+  "reasoning_output_tokens": 493,
+  "total_tokens": 151534,
+  "provider_cost_usd": 0.129246,
+  "provider_balance_after_usd": 760.6974539,
+  "provider_total_cost_after_usd": 39.3025461,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "navigate": 1,
+    "act_batch": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 3,
+  "discover_full_calls": 3,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 239,
+      "obs_bytes": 239,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "navigate",
+      "status": "completed",
+      "arguments": {
+        "action": "observe",
+        "session_id": "s1",
+        "auto_discover": true
+      },
+      "obs_chars": 346,
+      "obs_bytes": 346,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act_batch",
+      "status": "failed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 2,
+        "auto_discover": true,
+        "stop_on_navigation": true,
+        "steps": [
+          {
+            "action": "type",
+            "element_id": "e1",
+            "value": "Alice",
+            "clear": true
+          },
+          {
+            "action": "type",
+            "element_id": "e2",
+            "value": "ORD-77",
+            "clear": true
+          },
+          {
+            "action": "click",
+            "element_id": "e3"
+          }
+        ]
+      },
+      "obs_chars": 2007,
+      "obs_bytes": 2007,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 5,
+        "auto_discover": true,
+        "action": "click",
+        "element_id": "e3",
+        "confirm": true,
+        "intent": "Place the order with the entered customer name and order code"
+      },
+      "obs_chars": 876,
+      "obs_bytes": 876,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b01_order_form_armC_3.jsonl",
+  "stderr_log": "raw/transcripts/b01_order_form_armC_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b01_order_form_armC_3.json",
+  "prompt_sha256": "c3394b142f93ada8ef82a529ac31ee989310e92d17783938e098a1b70234975b"
+}

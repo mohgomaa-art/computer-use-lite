@@ -1,0 +1,381 @@
+{
+  "arm": "armB",
+  "server_name": "computer-use-lite",
+  "server_version": "1.30.0",
+  "instructions": "Computer Use Lite provides browser-only interaction through Chromium CDP. Start with open_browser(), read element IDs from the compact REV:N line_map, and use act(session_id, element_id, ...). Inline PNG crops appear automatically only when discover() detects an opaque canvas; use click_at() only inside those regions. Re-run discover() whenever StaleElementError reports moved/removed/occluded elements.",
+  "tools": [
+    {
+      "name": "open_browser",
+      "description": "Launch a headless/headful Chromium session at an http(s) URL, returning session_id and optionally the initial REV:N element line_map.",
+      "inputSchema": {
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "headless": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Headless"
+          },
+          "width": {
+            "default": 1280,
+            "title": "Width",
+            "type": "integer"
+          },
+          "height": {
+            "default": 720,
+            "title": "Height",
+            "type": "integer"
+          },
+          "auto_discover": {
+            "default": true,
+            "title": "Auto Discover",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "open_browserArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "close_session",
+      "description": "Close an open browser or desktop session and free its worker and temp files.",
+      "inputSchema": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "title": "close_sessionArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_sessions",
+      "description": "List currently open Computer Use Lite MCP sessions and their latest revision.",
+      "inputSchema": {
+        "properties": {},
+        "title": "list_sessionsArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "discover",
+      "description": "Capture interactive elements as a compact REV:N line_map (capped at max_elements). Attaches inline PNG crops only when an opaque canvas or sparse-UIA blind region exists.",
+      "inputSchema": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "max_elements": {
+            "default": 60,
+            "title": "Max Elements",
+            "type": "integer"
+          },
+          "filter_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Filter Query"
+          },
+          "export_crops": {
+            "default": true,
+            "title": "Export Crops",
+            "type": "boolean"
+          },
+          "include_blind_images": {
+            "default": true,
+            "title": "Include Blind Images",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "title": "discoverArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "inspect",
+      "description": "Inspect metadata and current value (passwords redacted) for one discovered element ID.",
+      "inputSchema": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "element_id": {
+            "title": "Element Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "element_id"
+        ],
+        "title": "inspectArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "act",
+      "description": "Run targeted freshness validation and execute click/type/focus on element_id. Fails with StaleElementError if moved >2 px, occluded, disabled, removed, or stale revision.",
+      "inputSchema": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "element_id": {
+            "title": "Element Id",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "click",
+              "type",
+              "focus"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Value"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Revision"
+          },
+          "clear": {
+            "default": true,
+            "title": "Clear",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session_id",
+          "element_id",
+          "action"
+        ],
+        "title": "actArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "hover",
+      "description": "Hover an element and report newly revealed interactive elements after wait_ms.",
+      "inputSchema": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "element_id": {
+            "title": "Element Id",
+            "type": "string"
+          },
+          "wait_ms": {
+            "default": 350,
+            "title": "Wait Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "element_id"
+        ],
+        "title": "hoverArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "navigate",
+      "description": "Navigate an active browser session ('goto' an http(s) URL, 'back' in history, 'list_tabs', 'switch_tab', or 'close_tab') and bump revision on mutations.",
+      "inputSchema": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Url"
+          },
+          "action": {
+            "default": "goto",
+            "enum": [
+              "goto",
+              "back",
+              "list_tabs",
+              "switch_tab",
+              "close_tab"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "auto_discover": {
+            "default": false,
+            "title": "Auto Discover",
+            "type": "boolean"
+          },
+          "tab_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tab Index"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "title": "navigateArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "scroll",
+      "description": "Scroll the active browser viewport or desktop window (dy>0 scrolls down) and bump revision.",
+      "inputSchema": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "dy": {
+            "default": 400,
+            "title": "Dy",
+            "type": "integer"
+          },
+          "dx": {
+            "default": 0,
+            "title": "Dx",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "title": "scrollArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "press_key",
+      "description": "Send a key or shortcut (e.g. 'Enter', 'Tab', 'Escape', 'Ctrl+a') to the active session.",
+      "inputSchema": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "key"
+        ],
+        "title": "press_keyArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "click_at",
+      "description": "Click a coordinate strictly inside the attached viewport/window bounds. Use primarily inside opaque canvas or sparse-UIA blind_region crops.",
+      "inputSchema": {
+        "properties": {
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "x": {
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "title": "Y",
+            "type": "integer"
+          },
+          "button": {
+            "default": "left",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "title": "Button",
+            "type": "string"
+          },
+          "clicks": {
+            "default": 1,
+            "title": "Clicks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "x",
+          "y"
+        ],
+        "title": "click_atArguments",
+        "type": "object"
+      }
+    }
+  ]
+}
