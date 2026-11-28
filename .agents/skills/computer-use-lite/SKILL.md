@@ -19,9 +19,10 @@ Load details on demand:
    - Browser: `open_browser(url, width=1280, height=720)`. `headless=None` reads `CUL_MCP_HEADFUL=1`; pass `headless=False` if watched. Returns `SESSION:<id>` + initial `REV:N` line_map directly.
    - Desktop: `list_desktop_windows(process_name=...)` (skip minimized/offscreen placeholders; handles dynamic titles like `Blender Render -> Image Editor`), then `open_desktop(hwnd=...)` (check `FG_MATCH` / `foreground_matched` before clicking).
    - Match process, class, and title together. Never attach a browser window via UIA; use `open_browser`.
-   - **Pre-attached sessions**: call read-only `navigate(action="observe")` once on Turn 1 to obtain live `REV:N` without reloading or clearing inputs.
+   - **Pre-attached sessions**: call read-only `navigate(action="observe")` once on Turn 1 to obtain live `REV:N` without reloading or clearing inputs (do NOT call `list_sessions()` first; single sessions auto-bind).
 
-2. **Read the map & session auto-bind.**
+2. **Read the map, `session_id`, & session auto-bind.**
+   - Every session-scoped response (`open_*`, `act`, `act_batch`, `find`, `wait_for`, `inspect`, `hover`, `navigate`, `scroll`, `press_key`, `click_at`, `drag_at`, `type_text`) and error payload already includes `session_id` and/or `active_session_ids`. Do NOT call `list_sessions()` on Turn 1 or after tool responses/errors when `session_id` or `active_session_ids` is present.
    - When **exactly one** session is open, `session_id` may be omitted on single-session tools (`session_auto_bind` is hash-chain audited). With 0 or 2+ sessions, omitting `session_id` fails loudly (`SessionNotFound` / `AmbiguousSession`); `close_session(session_id)` always requires explicit `session_id`.
    - Lines use `eN|role|name|x,y,w,h|actions` under `REV:N`. Use `find(query, role=...)` to search cached elements without extra captures; if controls remain missing on dense UIs, stop and report the omission instead of guessing IDs.
 
@@ -56,10 +57,10 @@ On `isError`, read `error_type`, `recoverable`, and `next_step`:
 - `StaleElementError`, `ElementNotFound`: moved `>2 px`, occluded (compositor or Win32 Z-order/cloaking in `verify_fresh`), or stale revision -> act directly on the **refreshed `REV:N` payload bundled in `content[1]`** (or call `navigate(action="observe")`).
 - `PermissionDenied` with `confirmation_required: true`: `SafetyPolicy` blocked an unconfirmed irreversible target; verify target intent from the bundled `REV:N` and retry with `confirm=True` only if user-approved.
 - `PermissionDenied` without `confirmation_required`: env/policy block (`CUL_MCP_ALLOW_FILE_URLS`, `CUL_MCP_ALLOW_PRIVATE_URLS`, `CUL_DESKTOP_ALLOW_SENSITIVE`, `CUL_DESKTOP_ALLOW_PROCESSES`, `CUL_ALLOWED_DOMAINS`); report and never bypass.
-- `AmbiguousSession`: 2+ sessions open while `session_id` omitted -> `list_sessions()` and pass explicit `session_id`.
+- `AmbiguousSession`: 2+ sessions open while `session_id` omitted -> pick the target from `active_session_ids` returned in the error and pass `session_id` directly (no `list_sessions()` needed).
 - `ForegroundMismatch`: flyout/modal took focus -> `list_desktop_windows(process_name=...)`, attach dialog `hwnd` or dismiss, then `navigate(action="observe")`.
 - `HumanTakeover` / `user_interrupted`: physical cursor drift or `Esc` aborted takeover -> stop cursor actions / hard stop for user handoff.
-- `SessionNotFound`, `SessionLimitReached` (`MAX_SESSIONS=16`): `list_sessions`; close idle sessions.
+- `SessionNotFound`, `SessionLimitReached` (`MAX_SESSIONS=16`): use `active_session_ids` returned in the error (pass a valid ID, call `close_session` on idle IDs, or `open_*` when empty); reserve `list_sessions()` for inspecting full per-session targets.
 
 ## Report, don't improvise
 
