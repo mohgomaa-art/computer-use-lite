@@ -81,7 +81,7 @@ export const Fig05ObservationSize: React.FC = () => {
       ]}
       methodologyNote="Measured across obs_images and obs_chars in raw MCP tool observations."
       sourceRef="2026-11-28-cul02-rematch/analysis_summary.json#token_decomposition"
-      caveatText="b12_armC_2 missed blind_0.png via pre-open IMAGES_UNCHANGED:true (fixed on fix/cul02-first-obs-image)."
+      caveatText="b12_armC_2 missed blind_0.png via pre-open IMAGES_UNCHANGED:true (fixed in unit/MCP tests; Part C live rematch NOT RUN)."
     />
   );
 };

@@ -12,7 +12,7 @@
       "svg_path": "docs/assets/benchmarks/fig-01-browser-success.svg",
       "png_path": "docs/assets/benchmarks/fig-01-browser-success.png",
       "data_source": "benchmarks/results/2026-11-28-cul02-rematch/analysis_summary.json#arms",
-      "svg_sha256": "fd977bb1e629ff70739a33faec921933097732bd6b254230b74248864c714a06"
+      "svg_sha256": "3b2d4c7dbebc6f8eb2018c342109d8418242ffba2d32967750ada3f8a51aa518"
     },
     {
       "id": "FIG-02",
@@ -56,7 +56,7 @@
       "svg_path": "docs/assets/benchmarks/fig-05-observation-size.svg",
       "png_path": "docs/assets/benchmarks/fig-05-observation-size.png",
       "data_source": "benchmarks/results/2026-11-28-cul02-rematch/analysis_summary.json#arms.*.token_decomposition.observation_sizes",
-      "svg_sha256": "b0210314ec83760f7e8ecbc15da5f07d0111ba00289ab6a7f37b1e9c54b62b02"
+      "svg_sha256": "cac9911ae6f1c93f76f68bd9801ef28defb776e8950f9c995923c7d0622f4a7e"
     },
     {
       "id": "FIG-06",
@@ -122,7 +122,7 @@
       "svg_path": "docs/assets/benchmarks/fig-11-post-fix-engine-perf.svg",
       "png_path": "docs/assets/benchmarks/fig-11-post-fix-engine-perf.png",
       "data_source": "research_archive/benchmark_publication/benchmark_data.json#post_fix_evaluation.track_c_perf_n10",
-      "svg_sha256": "a13c29f743b67d771fc23f22cf1820536b22829084c05a1cde821029d979a9b4"
+      "svg_sha256": "18776416a1c394911fadbd087de1cf96b2298c62f9cd32e4b892207ff1fcf6f5"
     }
   ]
 }

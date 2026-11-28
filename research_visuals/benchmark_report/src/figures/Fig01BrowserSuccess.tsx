@@ -96,7 +96,7 @@ export const Fig01BrowserSuccess: React.FC = () => {
         { label: "Prior baselines", color: "#CBD5E1" },
         { label: "95% Wilson CI", color: PALETTE.textSecondary, kind: "whisker" },
       ]}
-      methodologyNote={`Seed ${rematchSummary.seed}; spend $${rematchSummary.spend_accounting.scored_runs_cost_sum_usd.toFixed(2)} scored.`}
+      methodologyNote={`Seed ${rematchSummary.seed}; measured spend $${rematchSummary.spend_accounting.scored_runs_cost_sum_usd.toFixed(2)} scored ($${rematchSummary.spend_accounting.cumulative_spend_since_baseline_usd.toFixed(6)} total w/ pilot). Part C post-fix rematch: NOT RUN.`}
       sourceRef="2026-11-28-cul02-rematch & 2026-11-28-hardened analysis_summary.json"
       caveatText="armA called browser_run_code_unsafe 12x while CUL_ENABLE_RUN_JS=0. armC had 2 step-0 timeouts (b06_1, b07_3) and 1 b12 pre-open crop bug."
     />

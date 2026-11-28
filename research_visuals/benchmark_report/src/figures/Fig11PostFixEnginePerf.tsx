@@ -67,11 +67,11 @@ export const Fig11PostFixEnginePerf: React.FC = () => {
   return (
     <FigureFrame
       figureNumber="FIG-11"
-      title="Engine Latency, Transport Tradeoff & Cursor rAF Profile (Track C, N = 10)"
+      title="Engine Latency & Cursor rAF Profile (v0.2.0a0 Track C, N = 10)"
       subtitle="Comparing baseline 0d19a9e DirectWS, fixed v0.2.0a0 Pipe default (secure), and DirectWS opt-in"
       units="milliseconds (p50) & DOM rebuild count"
       sampleSize="N = 10 reps per condition (Win11)"
-      methodologyNote="Measured with isolated subprocesses & psutil RSS sampling across standard forms, 90-grid, 2,500-cell tables, OOPIFs, hover settle, and Chrome cursor sweeps."
+      methodologyNote="Deterministic engine-perf measurements (@ a33a8f2, non-LLM) via isolated subprocesses & psutil RSS across forms, 90-grid, 2,500-cell tables, OOPIFs, hover settle, and Chrome cursor sweeps."
       sourceRef="benchmark_data.json -> post_fix_evaluation.track_c_perf_n10 | research/benchmarks/post-fix-v1/raw/track_c_results.jsonl"
       caveatText="Disabling DirectWS by default eliminates unauthenticated localhost CDP TCP exposure at higher extreme 2,500-node Pipe latency; CUL_MCP_DIRECT_WS=1 recovers 152.43 ms p50."
       legend={[
