@@ -33,12 +33,19 @@ from urllib.parse import urlparse
 from . import snapshot, state
 from .api import Api
 from .browser_cdp import BrowserSession
-from .desktop_uia import (
-    CursorCoordinator,
-    DesktopSession,
-    _window_class as _desktop_window_class,
-    list_windows as _list_desktop_windows,
-)
+from .takeover_guard import CursorCoordinator
+
+DesktopSession = None
+_desktop_window_class = None
+_list_desktop_windows = None
+
+
+def _resolve_desktop_attr(local_val, attr_name: str):
+    """Lazily resolve desktop_uia attributes only when a desktop call occurs (or use test patch)."""
+    if local_val is not None:
+        return local_val
+    from . import desktop_uia
+    return getattr(desktop_uia, attr_name)
 
 MAX_SESSIONS = 16
 MAX_INLINE_BLIND_IMAGES = 4
@@ -553,7 +560,8 @@ class SessionManager:
             raise RuntimeError("Desktop UIA window enumeration requires Windows.")
         bounded_limit = max(1, min(int(limit), 200))
         fetch_limit = 200 if process_name else bounded_limit
-        rows = _list_desktop_windows(
+        list_win_fn = _resolve_desktop_attr(_list_desktop_windows, "list_windows")
+        rows = list_win_fn(
             title_contains=title_contains,
             class_name=class_name,
             limit=fetch_limit,
@@ -578,8 +586,11 @@ class SessionManager:
 
         target_hwnd = hwnd
         target_info: dict | None = None
+        list_win_fn = _resolve_desktop_attr(_list_desktop_windows, "list_windows")
+        win_class_fn = _resolve_desktop_attr(_desktop_window_class, "_window_class")
+        desktop_cls = _resolve_desktop_attr(DesktopSession, "DesktopSession")
         if target_hwnd is None:
-            windows = _list_desktop_windows(title_contains=title_contains, limit=100)
+            windows = list_win_fn(title_contains=title_contains, limit=100)
             if process_name:
                 needle = process_name.lower()
                 windows = [w for w in windows if needle in (w.get("process_name") or "").lower()]
@@ -595,7 +606,7 @@ class SessionManager:
                 raise LookupError(
                     f"HWND {target_hwnd} is not a visible window. Call list_desktop_windows() for active HWNDs."
                 )
-            matching = [w for w in _list_desktop_windows(limit=200) if w["hwnd"] == int(target_hwnd)]
+            matching = [w for w in list_win_fn(limit=200) if w["hwnd"] == int(target_hwnd)]
             if matching:
                 target_info = matching[0]
             else:
@@ -603,7 +614,7 @@ class SessionManager:
                 target_info = {
                     "hwnd": int(target_hwnd),
                     "process_name": meta.get("process") or "unknown",
-                    "class": _desktop_window_class(int(target_hwnd)),
+                    "class": win_class_fn(int(target_hwnd)),
                     "title": meta.get("title") or "",
                 }
 
@@ -620,7 +631,7 @@ class SessionManager:
             kw = {"cursor_coordinator": self._cursor_coordinator, "session_id": sid}
             if show_cursor is not None:
                 kw["show_cursor"] = show_cursor
-            return DesktopSession(int(target_hwnd), **kw)
+            return desktop_cls(int(target_hwnd), **kw)
 
         worker = await asyncio.to_thread(lambda: _SessionWorker(sid, "desktop", summary, factory))
 

@@ -75,6 +75,13 @@ def resolve_takeover_glow_enabled(enabled: bool | None = None) -> bool:
     return os.environ.get("CUL_TAKEOVER_GLOW", "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def resolve_hide_os_cursor_enabled(enabled: bool | None = None) -> bool:
+    """Return True only when OS hardware cursor suppression/replacement is opted in (default OFF)."""
+    if enabled is not None:
+        return bool(enabled)
+    return os.environ.get("CUL_HIDE_OS_CURSOR", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _release_held_modifiers_win32() -> None:
     """Best-effort release of common modifier keys on physical handback."""
     if sys.platform != "win32":
@@ -428,3 +435,128 @@ def takeover_action_scope(guard: TakeoverGuard | None):
         guard.check_not_interrupted()
     finally:
         guard.end_action()
+
+
+def _lazy_cursor_pos() -> tuple[int, int]:
+    """Read physical cursor lazily from desktop_uia without eager COM/WinDLL import."""
+    from . import desktop_uia
+    return desktop_uia.cursor_pos()
+
+
+class _CoordinatedKillSwitch:
+    """Per-session KillSwitch proxy backed by a shared CursorCoordinator."""
+
+    def __init__(self, coordinator, session_id):
+        self._coord = coordinator
+        self._sid = session_id
+
+    @property
+    def armed(self):
+        return self._coord.armed
+
+    @property
+    def last(self):
+        return self._coord.last
+
+    def ensure_armed(self):
+        self._coord.ensure_armed(self._sid)
+
+    def pre_move(self):
+        self._coord.pre_move(self._sid)
+
+    def moved(self, xy):
+        self._coord.moved(self._sid, xy)
+
+
+class CursorCoordinator:
+    """Centralized cursor-input coordinator shared across managed DesktopSessions."""
+
+    def __init__(self, enabled=True, tolerance=5, stale_ttl_s=60.0):
+        self.enabled = enabled
+        self.tolerance = tolerance
+        self.stale_ttl_s = float(stale_ttl_s)
+        self._lock = threading.Lock()
+        self.armed = False
+        self.last = None
+        self.last_ts = 0.0
+        self.owner_session_id = None
+        self.op_id = 0
+        self.sample_failed = False
+        self.last_error = None
+
+    def bind_session(self, session_id):
+        return _CoordinatedKillSwitch(self, session_id)
+
+    def acquire(self, session_id, op_name="mouse"):
+        coord = self
+
+        class _OpCtx:
+            def __enter__(self):
+                coord._lock.acquire()
+                coord.op_id += 1
+                coord.owner_session_id = session_id
+                return coord.op_id
+
+            def __exit__(self, exc_type, exc, tb):
+                coord._lock.release()
+                return False
+
+        return _OpCtx()
+
+    def ensure_armed(self, session_id=None):
+        if not self.enabled or self.armed:
+            return
+        try:
+            pos = _lazy_cursor_pos()
+        except OSError as exc:
+            self.sample_failed = True
+            self.last_error = str(exc)
+            raise RuntimeError(
+                f"KillSwitch unable to read physical cursor position ({exc}); refusing unguarded SendInput"
+            ) from exc
+        self.sample_failed = False
+        self.last_error = None
+        self.moved(session_id, pos)
+
+    def pre_move(self, session_id=None):
+        if not self.enabled:
+            return
+        if self.sample_failed:
+            raise RuntimeError(
+                f"KillSwitch previously failed cursor probe ({self.last_error}); refusing SendInput"
+            )
+        if not self.armed:
+            return
+        try:
+            pos = _lazy_cursor_pos()
+        except OSError as exc:
+            self.sample_failed = True
+            self.last_error = str(exc)
+            raise RuntimeError(
+                f"KillSwitch unable to read physical cursor position ({exc}); refusing unguarded SendInput"
+            ) from exc
+        if self.last:
+            stale = (time.monotonic() - self.last_ts) > self.stale_ttl_s
+            moved_far = (
+                abs(pos[0] - self.last[0]) > self.tolerance
+                or abs(pos[1] - self.last[1]) > self.tolerance
+            )
+            if moved_far:
+                prefix = "HUMAN TAKEOVER (stale command)" if stale else "HUMAN TAKEOVER"
+                raise RuntimeError(f"{prefix}: cursor at {pos}, last commanded {self.last}")
+
+    def moved(self, session_id, xy):
+        self.armed = True
+        self.last = tuple(xy)
+        self.last_ts = time.monotonic()
+        self.owner_session_id = session_id
+
+    def reset(self):
+        """Clear cursor-tracking state cleanly when all sessions have been closed."""
+        with self._lock:
+            self.armed = False
+            self.last = None
+            self.last_ts = 0.0
+            self.owner_session_id = None
+            self.sample_failed = False
+            self.last_error = None

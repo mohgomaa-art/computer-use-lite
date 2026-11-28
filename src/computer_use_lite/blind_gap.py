@@ -23,8 +23,9 @@ import ctypes
 from ctypes import wintypes
 from pathlib import Path
 
+from . import platform_win32
 from .desktop_cursor_overlay import is_overlay_hwnd, temporarily_hidden_overlays
-from .resolver import INTERACTIVE
+from .roles import INTERACTIVE_ROLES as INTERACTIVE
 
 MIN_CANVAS_FRACTION = 0.25      # a canvas this big dominates the surface
 SMALL_CANVAS_FRACTION = 0.05    # smaller interactive canvas (charts, editors) when sparse
@@ -51,26 +52,12 @@ _GW_HWNDPREV = 3
 
 
 def _virtual_screen():
-    u32 = ctypes.WinDLL("user32", use_last_error=True)
-    return u32.GetSystemMetrics(76), u32.GetSystemMetrics(77), u32.GetSystemMetrics(78), u32.GetSystemMetrics(79)
+    return platform_win32.virtual_screen_rect()
 
 
 def _is_window_cloaked(hwnd):
     """Return True if DWM reports the window is currently cloaked (hidden workspace / virtual desktop)."""
-    try:
-        dwmapi = ctypes.WinDLL("dwmapi")
-        dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
-        dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
-        cloaked = wintypes.DWORD(0)
-        hr = dwmapi.DwmGetWindowAttribute(
-            wintypes.HWND(hwnd),
-            wintypes.DWORD(_DWMWA_CLOAKED),
-            ctypes.byref(cloaked),
-            wintypes.DWORD(ctypes.sizeof(cloaked)),
-        )
-        return hr == 0 and cloaked.value != 0
-    except Exception:
-        return False
+    return platform_win32.is_window_cloaked(int(hwnd))
 
 
 def _is_window_occluded_or_bg(hwnd, bbox, require_foreground=True):

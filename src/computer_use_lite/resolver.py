@@ -13,11 +13,9 @@
 # rewrite provenance or copyright notices when reproducing or adapting code.
 # (This notice states provenance obligations, not a technical access barrier.)
 """M3 - merge, deduplicate, filter and guard elements against stale bounds."""
-INTERACTIVE = {
-    "button", "menuitem", "tab", "link", "textbox", "searchbox", "combobox",
-    "checkbox", "radio", "switch", "clickable", "listitem", "treeitem",
-    "slider", "spinbutton",
-}
+from .roles import INTERACTIVE_ROLES
+
+INTERACTIVE = set(INTERACTIVE_ROLES)
 IOU_DEDUPE = 0.75
 
 
