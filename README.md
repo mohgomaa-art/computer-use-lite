@@ -28,6 +28,19 @@
 - **Visual Source Code (TSX/React):** [research_visuals/benchmark_report/](research_visuals/benchmark_report/) (isolated from Python dependencies)
 - **Publication Documentation:** [docs/BENCHMARK_COMPARISON.md](docs/BENCHMARK_COMPARISON.md) · [docs/BENCHMARK_METHODOLOGY.md](docs/BENCHMARK_METHODOLOGY.md) · [docs/SECURITY_AND_LIMITATIONS.md](docs/SECURITY_AND_LIMITATIONS.md) · [docs/INDEX.md](docs/INDEX.md)
 
+### Desktop GUI Demo — Building in Blender 5.2 (Real Clicks & Keystrokes, No `bpy`)
+
+<p align="center">
+  <a href="docs/assets/media/cul-blender-demo-720p.mp4">
+    <img src="docs/assets/media/cul-blender-demo-poster.png" alt="Watch Computer Use Lite driving Blender 5.2 via Windows GUI (720p MP4, 1.5 MB)" width="840" />
+  </a>
+  <br />
+  <sub>
+    <a href="docs/assets/media/cul-blender-demo-720p.mp4"><strong>Watch / Download 720p MP4 (1.5 MB, 82s)</strong></a> ·
+    Windows Desktop GUI automation (compressed from ~10 min of agent clicks and keystrokes; zero <code>bpy</code> scripting or macros; recorded separately from the browser MCP benchmark)
+  </sub>
+</p>
+
 ---
 
 ## 2. Architecture Overview (`FIG-08`)
