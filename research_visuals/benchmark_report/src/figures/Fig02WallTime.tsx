@@ -13,56 +13,62 @@
 // rewrite provenance or copyright notices when reproducing or adapting code.
 // (This notice states provenance obligations, not a technical access barrier.)
 import * as React from "react";
-import { benchmarkData, getArm } from "../data";
-import { PALETTE } from "../styles";
+import { HARDENED_ARM_IDS, HARDENED_ARM_META, fmtPct, hardenedSummary } from "../data";
 import { HorizontalComparisonChart } from "../components/SvgPrimitives";
 
 export const Fig02WallTime: React.FC = () => {
-  const b = benchmarkData.browser_benchmark;
-  const armA = getArm("playwright_mcp");
-  const armB = getArm("cul_browser_mcp");
-  const [wins, losses] = b.paired_comparisons.wall_lower_cul_wins_losses_ties;
+  const paired = hardenedSummary.paired_comparisons;
+  const armAMedSec = hardenedSummary.arms.armA.metrics.wall_ms.median / 1000;
+
+  const detailMap: Record<(typeof HARDENED_ARM_IDS)[number], string> = {
+    armA: `min ${(hardenedSummary.arms.armA.metrics.wall_ms.min / 1000).toFixed(2)}s · max ${(hardenedSummary.arms.armA.metrics.wall_ms.max / 1000).toFixed(2)}s`,
+    armB: `${fmtPct(paired.armA_vs_armB.metrics.wall_ms.aggregate_median_pct_diff)} vs A · old fdc92d9`,
+    armC: `${fmtPct(paired.armA_vs_armC.metrics.wall_ms.aggregate_median_pct_diff)} vs A (CI sep) · ${fmtPct(paired.armB_vs_armC.metrics.wall_ms.aggregate_median_pct_diff)} vs B`,
+    armD: `${fmtPct(paired.armA_vs_armD.metrics.wall_ms.aggregate_median_pct_diff)} vs A (CI sep) · ${fmtPct(paired.armB_vs_armD.metrics.wall_ms.aggregate_median_pct_diff)} vs B`,
+    armE: `${fmtPct(paired.armA_vs_armE.metrics.wall_ms.aggregate_median_pct_diff)} vs A (CI sep) · ${fmtPct(paired.armB_vs_armE.metrics.wall_ms.aggregate_median_pct_diff)} vs B`,
+  };
+
+  const rows = HARDENED_ARM_IDS.map((armId) => {
+    const w = hardenedSummary.arms[armId].metrics.wall_ms;
+    const meta = HARDENED_ARM_META[armId];
+    return {
+      label: meta.label,
+      sublabel: meta.sublabel,
+      value: w.median / 1000,
+      formattedValue: `${(w.median / 1000).toFixed(2)}s (${w.median.toLocaleString("en-US", { maximumFractionDigits: 2 })} ms)`,
+      detailLine: detailMap[armId],
+      accent: meta.accent,
+    };
+  });
+
+  const cVsA = paired.armA_vs_armC.metrics.wall_ms;
 
   return (
     <HorizontalComparisonChart
       figureNumber="FIG-02"
-      title="Median End-to-End Task Wall Time"
-      subtitle="Full harness runtime from browser context startup through deterministic oracle check"
+      title="Median End-to-End Task Wall Time (5 Arms, N = 180)"
+      subtitle="Full harness runtime from Chromium attach through deterministic oracle verification"
       units="seconds"
-      sampleSize={`n=${b.total_runs} runs (${armA.n} per arm)`}
-      axisMax={40}
-      ticks={[0, 10, 20, 30, 40]}
+      sampleSize={`n=${hardenedSummary.scored_runs_count} runs (36 per arm)`}
+      axisMax={60}
+      ticks={[0, 15, 30, 45, 60]}
       formatTick={(v) => `${v}s`}
-      directionCue={`Lower is faster  |  CUL median is +${b.deltas.median_wall_pct_diff.toFixed(1)}% slower (+${b.deltas.median_wall_sec_diff.toFixed(2)}s)`}
+      directionCue={`Lower is faster  |  armC +${cVsA.aggregate_median_pct_diff.toFixed(2)}% slower vs armA (+${(cVsA.median_diff / 1000).toFixed(2)}s, CI separates)`}
       calloutBadge={{
-        tone: "neutral",
-        text: `Paired median outcome: Playwright MCP faster in ${losses}/36 pairs vs CUL in ${wins}/36 (cumulative wall: ${(armB.total_wall_ms / 1000).toFixed(2)}s vs ${(armA.total_wall_ms / 1000).toFixed(2)}s).`,
+        tone: "warn",
+        text: `Regression vs Playwright: armC/D/E median wall CI separates from armA (armA=${armAMedSec.toFixed(2)}s). armC vs armB (-6.69%) did NOT separate on 95% CI.`,
       }}
-      rows={[
-        {
-          label: armA.label,
-          sublabel: "@playwright/mcp@0.0.86",
-          value: armA.median_wall_sec,
-          formattedValue: `${armA.median_wall_sec.toFixed(2)}s`,
-          detailLine: `p95: ${armA.p95_wall_sec.toFixed(2)}s  (31/36 succeeded)`,
-          accent: "baseline",
-        },
-        {
-          label: armB.label,
-          sublabel: `commit ${b.cul_arm_commit}`,
-          value: armB.median_wall_sec,
-          formattedValue: `${armB.median_wall_sec.toFixed(2)}s`,
-          detailLine: `p95: ${armB.p95_wall_sec.toFixed(2)}s  (+${b.deltas.median_wall_pct_diff.toFixed(1)}% slower median)`,
-          accent: "cul",
-        },
-      ]}
+      rows={rows}
       legend={[
-        { label: "Playwright MCP", color: PALETTE.baseline },
-        { label: "CUL Browser MCP", color: PALETTE.cul },
+        { label: "Arm A Playwright", color: HARDENED_ARM_META.armA.color },
+        { label: "Arm B Old fdc92d9", color: HARDENED_ARM_META.armB.color },
+        { label: "Arm C Default", color: HARDENED_ARM_META.armC.color },
+        { label: "Arm D Diff", color: HARDENED_ARM_META.armD.color },
+        { label: "Arm E Batch", color: HARDENED_ARM_META.armE.color },
       ]}
-      methodologyNote="End-to-end wall time includes browser setup, LLM agent turns (model inference dominates), and oracle check."
-      sourceRef="benchmark_data.json -> browser_benchmark.arms | runs/20261126_195128"
-      caveatText="Median wall time was slower for CUL; network/LLM API latency variance applies across single-model runs (gpt-6-luna)."
+      methodologyNote="End-to-end wall time spans Chromium context attach, LLM API round-trips via relay, MCP tool calls, and oracle evaluation."
+      sourceRef="benchmarks/results/2026-11-28-hardened/analysis_summary.json | REPORT.md"
+      caveatText="Model API latency via third-party Responses relay dominates wall time; armD includes b03_3 outlier (138.84s max)."
     />
   );
 };

@@ -1,0 +1,136 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b11_dense_90_grid_filter_armE_2",
+  "task": "b11_dense_90_grid_filter",
+  "arm": "armE",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 27585.24,
+  "codex_wall_ms": 26931.56,
+  "steps": 3,
+  "tool_calls": 3,
+  "shell_commands": 0,
+  "cul_tool_calls": 3,
+  "api_turns": 5,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33215,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 61,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33276
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 44547,
+      "cached_input_tokens": 33131,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44569
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 44690,
+      "cached_input_tokens": 36090,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 34,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44724
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 44822,
+      "cached_input_tokens": 44606,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 40,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44862
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 45159,
+      "cached_input_tokens": 44738,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 10,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 45169
+    }
+  ],
+  "input_tokens": 212433,
+  "cached_input_tokens": 158565,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 167,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 212600,
+  "provider_cost_usd": 0.125263,
+  "provider_balance_after_usd": 770.2982563,
+  "provider_total_cost_after_usd": 29.7017437,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "filter_query": "Task #74"
+      },
+      "obs_chars": 139,
+      "obs_bytes": 139,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e74",
+        "action": "click",
+        "revision": 2
+      },
+      "obs_chars": 779,
+      "obs_bytes": 779,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b11_dense_90_grid_filter_armE_2.jsonl",
+  "stderr_log": "raw/transcripts/b11_dense_90_grid_filter_armE_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b11_dense_90_grid_filter_armE_2.json",
+  "prompt_sha256": "33d9e075ac42b42d03cd141f553e25bd34daced3f727705d8adfdcb3bfe5f5c3"
+}

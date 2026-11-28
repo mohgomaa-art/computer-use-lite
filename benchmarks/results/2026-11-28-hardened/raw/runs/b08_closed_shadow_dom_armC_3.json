@@ -1,0 +1,138 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b08_closed_shadow_dom_armC_3",
+  "task": "b08_closed_shadow_dom",
+  "arm": "armC",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 30355.71,
+  "codex_wall_ms": 29426.54,
+  "steps": 3,
+  "tool_calls": 3,
+  "shell_commands": 0,
+  "cul_tool_calls": 3,
+  "api_turns": 5,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33198,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 63,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33261
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 41601,
+      "cached_input_tokens": 33114,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 41623
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 41744,
+      "cached_input_tokens": 33201,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 62,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 41806
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 41906,
+      "cached_input_tokens": 41660,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 83,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 41989
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 42069,
+      "cached_input_tokens": 41822,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 47,
+      "reasoning_output_tokens": 23,
+      "total_tokens": 42116
+    }
+  ],
+  "input_tokens": 200518,
+  "cached_input_tokens": 149797,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 277,
+  "reasoning_output_tokens": 23,
+  "total_tokens": 200795,
+  "provider_cost_usd": 0.119192,
+  "provider_balance_after_usd": 769.1136145,
+  "provider_total_cost_after_usd": 30.8863855,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 2,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 239,
+      "obs_bytes": 239,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "include_static_text": true
+      },
+      "obs_chars": 197,
+      "obs_bytes": 197,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "action": "click",
+        "revision": 2,
+        "auto_discover": true,
+        "intent": "Click Unlock Vault"
+      },
+      "obs_chars": 139,
+      "obs_bytes": 139,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b08_closed_shadow_dom_armC_3.jsonl",
+  "stderr_log": "raw/transcripts/b08_closed_shadow_dom_armC_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b08_closed_shadow_dom_armC_3.json",
+  "prompt_sha256": "ab375068b6d93cd222d80a521d3037c391632d632d935c8239463d24128e9f7c"
+}

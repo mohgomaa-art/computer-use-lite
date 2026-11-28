@@ -1,0 +1,180 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b01_order_form_armE_1",
+  "task": "b01_order_form",
+  "arm": "armE",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 69174.62,
+  "codex_wall_ms": 68479.48,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18795,
+      "cached_input_tokens": 4096,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 64,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18859
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 30410,
+      "cached_input_tokens": 18688,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30432
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 30553,
+      "cached_input_tokens": 25834,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 27,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30580
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 30715,
+      "cached_input_tokens": 25825,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 82,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30797
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 31354,
+      "cached_input_tokens": 25947,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 80,
+      "reasoning_output_tokens": 30,
+      "total_tokens": 31434
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 31569,
+      "cached_input_tokens": 31232,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 20,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31589
+    }
+  ],
+  "input_tokens": 173396,
+  "cached_input_tokens": 131622,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 295,
+  "reasoning_output_tokens": 30,
+  "total_tokens": 173691,
+  "provider_cost_usd": 0.09966,
+  "provider_balance_after_usd": 792.0245786,
+  "provider_total_cost_after_usd": 7.9754214,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act_batch": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 3,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {
+    "PermissionError": 1
+  },
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1"
+      },
+      "obs_chars": 235,
+      "obs_bytes": 235,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act_batch",
+      "status": "failed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 2,
+        "steps": [
+          {
+            "action": "type",
+            "element_id": "e1",
+            "value": "Alice"
+          },
+          {
+            "action": "type",
+            "element_id": "e2",
+            "value": "ORD-77"
+          },
+          {
+            "action": "click",
+            "element_id": "e3"
+          }
+        ],
+        "auto_discover": true
+      },
+      "obs_chars": 1588,
+      "obs_bytes": 1588,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": "PermissionError"
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 4,
+        "element_id": "e3",
+        "action": "click",
+        "confirm": true,
+        "auto_discover": true
+      },
+      "obs_chars": 235,
+      "obs_bytes": 235,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "pilot/transcripts/b01_order_form_armE_1.jsonl",
+  "stderr_log": "pilot/transcripts/b01_order_form_armE_1.jsonl.stderr.log",
+  "raw_json": "pilot/runs/b01_order_form_armE_1.json",
+  "prompt_sha256": "0af74b877112c5ee42da910dffbd680d4cdd377badcb4ca82ca46b5355aaaa03"
+}

@@ -1,0 +1,160 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b04_dynamic_drawer_armE_1",
+  "task": "b04_dynamic_drawer",
+  "arm": "armE",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 36691.92,
+  "codex_wall_ms": 36047.69,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33198,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 65,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33263
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 41660,
+      "cached_input_tokens": 33114,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 41682
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 41803,
+      "cached_input_tokens": 33203,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 27,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 41830
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 41927,
+      "cached_input_tokens": 41719,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 41,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 41968
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 42083,
+      "cached_input_tokens": 41843,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 41,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 42124
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 42239,
+      "cached_input_tokens": 41999,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 15,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 42254
+    }
+  ],
+  "input_tokens": 242910,
+  "cached_input_tokens": 191878,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 211,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 243121,
+  "provider_cost_usd": 0.123362,
+  "provider_balance_after_usd": 791.397342,
+  "provider_total_cost_after_usd": 8.602658,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1"
+      },
+      "obs_chars": 137,
+      "obs_bytes": 137,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "action": "click",
+        "auto_discover": true
+      },
+      "obs_chars": 178,
+      "obs_bytes": 178,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "action": "click",
+        "auto_discover": true
+      },
+      "obs_chars": 178,
+      "obs_bytes": 178,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "pilot/transcripts/b04_dynamic_drawer_armE_1.jsonl",
+  "stderr_log": "pilot/transcripts/b04_dynamic_drawer_armE_1.jsonl.stderr.log",
+  "raw_json": "pilot/runs/b04_dynamic_drawer_armE_1.json",
+  "prompt_sha256": "a080a5fe8a17fe2f54d151b5d2871f7ec08892dafe367652b3290a47072b8e2c"
+}

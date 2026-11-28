@@ -1,0 +1,133 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b05_modal_occlusion_armA_3",
+  "task": "b05_modal_occlusion",
+  "arm": "armA",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 34674.01,
+  "codex_wall_ms": 34018.02,
+  "steps": 3,
+  "tool_calls": 3,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 5,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18793,
+      "cached_input_tokens": 10880,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 57,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18850
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 29007,
+      "cached_input_tokens": 4096,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 23,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29030
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 29166,
+      "cached_input_tokens": 24755,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 33,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29199
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 29321,
+      "cached_input_tokens": 29056,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 33,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29354
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 29476,
+      "cached_input_tokens": 24340,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 14,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29490
+    }
+  ],
+  "input_tokens": 135763,
+  "cached_input_tokens": 93127,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 160,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 135923,
+  "provider_cost_usd": 0.096185,
+  "provider_balance_after_usd": 769.8261279,
+  "provider_total_cost_after_usd": 30.1738721,
+  "tool_call_breakdown": {
+    "browser_snapshot": 1,
+    "browser_click": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_snapshot",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 279,
+      "obs_bytes": 279,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e6",
+        "element": "Dismiss Notice"
+      },
+      "obs_chars": 231,
+      "obs_bytes": 231,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e2",
+        "element": "Confirm Save"
+      },
+      "obs_chars": 229,
+      "obs_bytes": 229,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b05_modal_occlusion_armA_3.jsonl",
+  "stderr_log": "raw/transcripts/b05_modal_occlusion_armA_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b05_modal_occlusion_armA_3.json",
+  "prompt_sha256": "8da141d3c91c2fc52c5e23279c084fdafe2862bdaa912a70409bf1ddbb751094"
+}

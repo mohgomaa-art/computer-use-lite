@@ -1,0 +1,146 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b06_custom_div_switch_armD_2",
+  "task": "b06_custom_div_switch",
+  "arm": "armD",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 30097.26,
+  "codex_wall_ms": 29465.06,
+  "steps": 3,
+  "tool_calls": 3,
+  "shell_commands": 0,
+  "cul_tool_calls": 3,
+  "api_turns": 5,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33201,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 65,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33266
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 44530,
+      "cached_input_tokens": 33117,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44552
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 44673,
+      "cached_input_tokens": 36080,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 31,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44704
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 44820,
+      "cached_input_tokens": 44589,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 73,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44893
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 44990,
+      "cached_input_tokens": 44736,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 75,
+      "reasoning_output_tokens": 58,
+      "total_tokens": 45065
+    }
+  ],
+  "input_tokens": 212214,
+  "cached_input_tokens": 158522,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 266,
+  "reasoning_output_tokens": 58,
+  "total_tokens": 212480,
+  "provider_cost_usd": 0.125896,
+  "provider_balance_after_usd": 770.4767139,
+  "provider_total_cost_after_usd": 29.5232861,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act_batch": 1
+  },
+  "batch_sub_actions": 2,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 1,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "mode": "full"
+      },
+      "obs_chars": 181,
+      "obs_bytes": 181,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act_batch",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 2,
+        "steps": [
+          {
+            "action": "click",
+            "element_id": "e2"
+          },
+          {
+            "action": "click",
+            "element_id": "e1"
+          }
+        ],
+        "auto_discover": true,
+        "intent": "Turn on Dark Mode and click Activate Pro"
+      },
+      "obs_chars": 143,
+      "obs_bytes": 143,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "diff",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b06_custom_div_switch_armD_2.jsonl",
+  "stderr_log": "raw/transcripts/b06_custom_div_switch_armD_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b06_custom_div_switch_armD_2.json",
+  "prompt_sha256": "1c87e2984d9ee11dc68e4b427228de1160723ca7d520bd322bd09351498fddfc"
+}

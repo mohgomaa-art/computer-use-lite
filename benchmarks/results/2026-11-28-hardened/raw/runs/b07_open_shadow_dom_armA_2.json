@@ -1,0 +1,126 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b07_open_shadow_dom_armA_2",
+  "task": "b07_open_shadow_dom",
+  "arm": "armA",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 23617.81,
+  "codex_wall_ms": 22979.19,
+  "steps": 3,
+  "tool_calls": 3,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 4,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18801,
+      "cached_input_tokens": 4096,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 68,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18869
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 29026,
+      "cached_input_tokens": 18688,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 23,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29049
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 29173,
+      "cached_input_tokens": 28928,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 62,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29235
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 29403,
+      "cached_input_tokens": 24695,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 21,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29424
+    }
+  ],
+  "input_tokens": 106403,
+  "cached_input_tokens": 76407,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 174,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 106577,
+  "provider_cost_usd": 0.069373,
+  "provider_balance_after_usd": 784.8105172,
+  "provider_total_cost_after_usd": 15.1894828,
+  "tool_call_breakdown": {
+    "browser_snapshot": 1,
+    "browser_type": 1,
+    "browser_click": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_snapshot",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 238,
+      "obs_bytes": 238,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_type",
+      "status": "completed",
+      "arguments": {
+        "target": "e3",
+        "text": "ops-win",
+        "element": "Workspace Tag"
+      },
+      "obs_chars": 109,
+      "obs_bytes": 109,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e4",
+        "element": "Sync Shadow Profile"
+      },
+      "obs_chars": 236,
+      "obs_bytes": 236,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b07_open_shadow_dom_armA_2.jsonl",
+  "stderr_log": "raw/transcripts/b07_open_shadow_dom_armA_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b07_open_shadow_dom_armA_2.json",
+  "prompt_sha256": "292767be78524c9139d96f8c388162acb523a607c30b0489a681fb91c79b7e29"
+}

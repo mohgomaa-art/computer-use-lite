@@ -1,0 +1,210 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b07_open_shadow_dom_armD_1",
+  "task": "b07_open_shadow_dom",
+  "arm": "armD",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 62085.18,
+  "codex_wall_ms": 61372.68,
+  "steps": 5,
+  "tool_calls": 5,
+  "shell_commands": 0,
+  "cul_tool_calls": 5,
+  "api_turns": 7,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18965,
+      "cached_input_tokens": 4224,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 101,
+      "reasoning_output_tokens": 24,
+      "total_tokens": 19066
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 30618,
+      "cached_input_tokens": 18816,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 36,
+      "reasoning_output_tokens": 8,
+      "total_tokens": 30654
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 30783,
+      "cached_input_tokens": 30464,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 40,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30823
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 30968,
+      "cached_input_tokens": 26326,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 128,
+      "reasoning_output_tokens": 35,
+      "total_tokens": 31096
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 31176,
+      "cached_input_tokens": 26114,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 98,
+      "reasoning_output_tokens": 28,
+      "total_tokens": 31274
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 31379,
+      "cached_input_tokens": 26635,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 82,
+      "reasoning_output_tokens": 17,
+      "total_tokens": 31461
+    },
+    {
+      "turn_index": 7,
+      "input_tokens": 31566,
+      "cached_input_tokens": 26592,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 20,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31586
+    }
+  ],
+  "input_tokens": 205455,
+  "cached_input_tokens": 159171,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 505,
+  "reasoning_output_tokens": 112,
+  "total_tokens": 205960,
+  "provider_cost_usd": 0.113535,
+  "provider_balance_after_usd": 789.8688827,
+  "provider_total_cost_after_usd": 10.1311173,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act_batch": 1,
+    "act": 2
+  },
+  "batch_sub_actions": 3,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 2,
+  "errors_by_type": {
+    "ValueError": 1
+  },
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "mode": "full",
+        "include_static_text": true
+      },
+      "obs_chars": 252,
+      "obs_bytes": 252,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act_batch",
+      "status": "failed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 2,
+        "intent": "Set the Workspace Tag to ops-win and attempt the profile sync.",
+        "steps": [
+          {
+            "action": "click",
+            "element_id": "e1"
+          },
+          {
+            "action": "type",
+            "value": "ops-win"
+          },
+          {
+            "action": "click",
+            "element_id": "e2"
+          }
+        ],
+        "auto_discover": true
+      },
+      "obs_chars": 110,
+      "obs_bytes": 110,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": "ValueError"
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 2,
+        "element_id": "e1",
+        "action": "type",
+        "value": "ops-win",
+        "clear": true,
+        "auto_discover": true,
+        "intent": "Enter ops-win in Workspace Tag."
+      },
+      "obs_chars": 143,
+      "obs_bytes": 143,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "diff",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 4,
+        "element_id": "e2",
+        "action": "click",
+        "auto_discover": true,
+        "intent": "Attempt Sync Shadow Profile after entering the workspace tag."
+      },
+      "obs_chars": 143,
+      "obs_bytes": 143,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "diff",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b07_open_shadow_dom_armD_1.jsonl",
+  "stderr_log": "raw/transcripts/b07_open_shadow_dom_armD_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b07_open_shadow_dom_armD_1.json",
+  "prompt_sha256": "292767be78524c9139d96f8c388162acb523a607c30b0489a681fb91c79b7e29"
+}

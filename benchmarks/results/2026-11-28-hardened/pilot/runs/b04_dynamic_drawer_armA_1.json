@@ -1,0 +1,156 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b04_dynamic_drawer_armA_1",
+  "task": "b04_dynamic_drawer",
+  "arm": "armA",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 33590.89,
+  "codex_wall_ms": 32942.32,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18789,
+      "cached_input_tokens": 4096,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 67,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18856
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 31487,
+      "cached_input_tokens": 4096,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 23,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31510
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 31612,
+      "cached_input_tokens": 31360,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 33,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31645
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 31767,
+      "cached_input_tokens": 26525,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 28,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31795
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 31894,
+      "cached_input_tokens": 26538,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 33,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31927
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 32049,
+      "cached_input_tokens": 26800,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 15,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 32064
+    }
+  ],
+  "input_tokens": 177598,
+  "cached_input_tokens": 119415,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 199,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 177797,
+  "provider_cost_usd": 0.130297,
+  "provider_balance_after_usd": 791.8942811,
+  "provider_total_cost_after_usd": 8.1057189,
+  "tool_call_breakdown": {
+    "browser_snapshot": 1,
+    "browser_click": 2,
+    "browser_find": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_snapshot",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 167,
+      "obs_bytes": 167,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e2",
+        "element": "Toggle Menu"
+      },
+      "obs_chars": 228,
+      "obs_bytes": 228,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_find",
+      "status": "completed",
+      "arguments": {
+        "text": "Export Audit"
+      },
+      "obs_chars": 170,
+      "obs_bytes": 170,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e5",
+        "element": "Export Audit"
+      },
+      "obs_chars": 229,
+      "obs_bytes": 229,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "pilot/transcripts/b04_dynamic_drawer_armA_1.jsonl",
+  "stderr_log": "pilot/transcripts/b04_dynamic_drawer_armA_1.jsonl.stderr.log",
+  "raw_json": "pilot/runs/b04_dynamic_drawer_armA_1.json",
+  "prompt_sha256": "a080a5fe8a17fe2f54d151b5d2871f7ec08892dafe367652b3290a47072b8e2c"
+}

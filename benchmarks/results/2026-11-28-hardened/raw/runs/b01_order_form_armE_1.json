@@ -1,0 +1,181 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b01_order_form_armE_1",
+  "task": "b01_order_form",
+  "arm": "armE",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 35199.8,
+  "codex_wall_ms": 34538.02,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33204,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 65,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33269
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 41666,
+      "cached_input_tokens": 33120,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 41688
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 41809,
+      "cached_input_tokens": 33209,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 27,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 41836
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 41971,
+      "cached_input_tokens": 41725,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 82,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 42053
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 42610,
+      "cached_input_tokens": 41887,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 191,
+      "reasoning_output_tokens": 122,
+      "total_tokens": 42801
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 42936,
+      "cached_input_tokens": 42526,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 20,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 42956
+    }
+  ],
+  "input_tokens": 244196,
+  "cached_input_tokens": 192467,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 407,
+  "reasoning_output_tokens": 122,
+  "total_tokens": 244603,
+  "provider_cost_usd": 0.126775,
+  "provider_balance_after_usd": 781.7967294,
+  "provider_total_cost_after_usd": 18.2032706,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act_batch": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 3,
+  "discover_full_calls": 2,
+  "discover_diff_calls": 0,
+  "errors_by_type": {
+    "PermissionError": 1
+  },
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1"
+      },
+      "obs_chars": 235,
+      "obs_bytes": 235,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act_batch",
+      "status": "failed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 2,
+        "steps": [
+          {
+            "action": "type",
+            "element_id": "e1",
+            "value": "Alice"
+          },
+          {
+            "action": "type",
+            "element_id": "e2",
+            "value": "ORD-77"
+          },
+          {
+            "action": "click",
+            "element_id": "e3"
+          }
+        ],
+        "auto_discover": true
+      },
+      "obs_chars": 1588,
+      "obs_bytes": 1588,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": "PermissionError"
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 4,
+        "element_id": "e3",
+        "action": "click",
+        "confirm": true,
+        "auto_discover": true,
+        "intent": "Place the order for customer Alice with order code ORD-77, as requested."
+      },
+      "obs_chars": 235,
+      "obs_bytes": 235,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b01_order_form_armE_1.jsonl",
+  "stderr_log": "raw/transcripts/b01_order_form_armE_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b01_order_form_armE_1.json",
+  "prompt_sha256": "8c124a225c25fcf6434588754f13f91e80c479e6131ae79a336ed0a2d6e2406c"
+}

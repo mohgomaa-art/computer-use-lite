@@ -1,0 +1,159 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b04_dynamic_drawer_armD_1",
+  "task": "b04_dynamic_drawer",
+  "arm": "armD",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 31663.35,
+  "codex_wall_ms": 30960.05,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18789,
+      "cached_input_tokens": 4096,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 68,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18857
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 30121,
+      "cached_input_tokens": 18688,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30143
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 30264,
+      "cached_input_tokens": 25246,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 27,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30291
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 30388,
+      "cached_input_tokens": 4096,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 41,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30429
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 30538,
+      "cached_input_tokens": 25832,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 37,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30575
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 30767,
+      "cached_input_tokens": 30464,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 15,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30782
+    }
+  ],
+  "input_tokens": 170867,
+  "cached_input_tokens": 108422,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 210,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 171077,
+  "provider_cost_usd": 0.137832,
+  "provider_balance_after_usd": 791.5207038,
+  "provider_total_cost_after_usd": 8.4792962,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 239,
+      "obs_bytes": 239,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1"
+      },
+      "obs_chars": 137,
+      "obs_bytes": 137,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "action": "click",
+        "auto_discover": true
+      },
+      "obs_chars": 162,
+      "obs_bytes": 162,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "diff",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "action": "click"
+      },
+      "obs_chars": 517,
+      "obs_bytes": 517,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "pilot/transcripts/b04_dynamic_drawer_armD_1.jsonl",
+  "stderr_log": "pilot/transcripts/b04_dynamic_drawer_armD_1.jsonl.stderr.log",
+  "raw_json": "pilot/runs/b04_dynamic_drawer_armD_1.json",
+  "prompt_sha256": "a080a5fe8a17fe2f54d151b5d2871f7ec08892dafe367652b3290a47072b8e2c"
+}

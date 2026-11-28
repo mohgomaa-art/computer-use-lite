@@ -1,0 +1,178 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b08_closed_shadow_dom_armA_1",
+  "task": "b08_closed_shadow_dom",
+  "arm": "armA",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 118347.38,
+  "codex_wall_ms": 117652.03,
+  "steps": 5,
+  "tool_calls": 5,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 7,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33198,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 69,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33267
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 43032,
+      "cached_input_tokens": 16557,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 57,
+      "reasoning_output_tokens": 32,
+      "total_tokens": 43089
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 24519,
+      "cached_input_tokens": 11666,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 183,
+      "reasoning_output_tokens": 105,
+      "total_tokens": 24702
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 25153,
+      "cached_input_tokens": 24338,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 268,
+      "reasoning_output_tokens": 201,
+      "total_tokens": 25421
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 25519,
+      "cached_input_tokens": 24978,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 109,
+      "reasoning_output_tokens": 41,
+      "total_tokens": 25628
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 26886,
+      "cached_input_tokens": 26514,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 151,
+      "reasoning_output_tokens": 87,
+      "total_tokens": 27037
+    },
+    {
+      "turn_index": 7,
+      "input_tokens": 27132,
+      "cached_input_tokens": 26514,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 28,
+      "reasoning_output_tokens": 15,
+      "total_tokens": 27160
+    }
+  ],
+  "input_tokens": 205439,
+  "cached_input_tokens": 130567,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 865,
+  "reasoning_output_tokens": 481,
+  "total_tokens": 206304,
+  "provider_cost_usd": 0.171451,
+  "provider_balance_after_usd": 775.0391342,
+  "provider_total_cost_after_usd": 24.9608658,
+  "tool_call_breakdown": {
+    "browser_snapshot": 1,
+    "browser_evaluate": 1,
+    "browser_run_code_unsafe": 2,
+    "browser_take_screenshot": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_snapshot",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 113,
+      "obs_bytes": 113,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_evaluate",
+      "status": "completed",
+      "arguments": {
+        "function": "() => ({html: document.body.innerHTML, els:[...document.body.querySelectorAll('*')].map(e=>({tag:e.tagName,id:e.id,cls:e.className,txt:e.textContent}))})"
+      },
+      "obs_chars": 1322,
+      "obs_bytes": 1322,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_run_code_unsafe",
+      "status": "completed",
+      "arguments": {
+        "code": "async (page) => { const c=await page.getByRole('button',{name:'Unlock Vault'}).count(); return {count:c}; }"
+      },
+      "obs_chars": 179,
+      "obs_bytes": 179,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_take_screenshot",
+      "status": "completed",
+      "arguments": {
+        "scale": "css",
+        "type": "png"
+      },
+      "obs_chars": 330,
+      "obs_bytes": 330,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 7400,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_run_code_unsafe",
+      "status": "completed",
+      "arguments": {
+        "code": "async (page) => { await page.mouse.click(88, 51); return await page.locator('#out').textContent(); }"
+      },
+      "obs_chars": 177,
+      "obs_bytes": 177,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b08_closed_shadow_dom_armA_1.jsonl",
+  "stderr_log": "raw/transcripts/b08_closed_shadow_dom_armA_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b08_closed_shadow_dom_armA_1.json",
+  "prompt_sha256": "ab375068b6d93cd222d80a521d3037c391632d632d935c8239463d24128e9f7c"
+}

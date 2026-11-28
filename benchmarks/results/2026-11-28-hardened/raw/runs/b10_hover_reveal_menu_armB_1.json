@@ -1,0 +1,161 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b10_hover_reveal_menu_armB_1",
+  "task": "b10_hover_reveal_menu",
+  "arm": "armB",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 84350.23,
+  "codex_wall_ms": 83695.5,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18962,
+      "cached_input_tokens": 2112,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 150,
+      "reasoning_output_tokens": 87,
+      "total_tokens": 19112
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 26264,
+      "cached_input_tokens": 9408,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 44,
+      "reasoning_output_tokens": 16,
+      "total_tokens": 26308
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 21947,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 45,
+      "reasoning_output_tokens": 7,
+      "total_tokens": 21992
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 28192,
+      "cached_input_tokens": 21778,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 52,
+      "reasoning_output_tokens": 8,
+      "total_tokens": 28244
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 28365,
+      "cached_input_tokens": 28050,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 62,
+      "reasoning_output_tokens": 15,
+      "total_tokens": 28427
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 28581,
+      "cached_input_tokens": 28178,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 23,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 28604
+    }
+  ],
+  "input_tokens": 152311,
+  "cached_input_tokens": 89526,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 376,
+  "reasoning_output_tokens": 133,
+  "total_tokens": 152687,
+  "provider_cost_usd": 0.138283,
+  "provider_balance_after_usd": 786.453314,
+  "provider_total_cost_after_usd": 13.546686,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "hover": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 225,
+      "obs_bytes": 225,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "max_elements": 100
+      },
+      "obs_chars": 255,
+      "obs_bytes": 255,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 10432,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "hover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "wait_ms": 500
+      },
+      "obs_chars": 178,
+      "obs_bytes": 178,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "action": "click",
+        "revision": 3
+      },
+      "obs_chars": 320,
+      "obs_bytes": 320,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b10_hover_reveal_menu_armB_1.jsonl",
+  "stderr_log": "raw/transcripts/b10_hover_reveal_menu_armB_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b10_hover_reveal_menu_armB_1.json",
+  "prompt_sha256": "12a8ac151d6576fbf4d0971f023be5751c85f18457f6d58aae6df7fba8b0e71e"
+}

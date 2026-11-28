@@ -1,0 +1,111 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b12_opaque_canvas_click_armA_2",
+  "task": "b12_opaque_canvas_click",
+  "arm": "armA",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 43617.58,
+  "codex_wall_ms": 42933.3,
+  "steps": 2,
+  "tool_calls": 2,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 4,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 30069,
+      "cached_input_tokens": 3932,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 107,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30176
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 27574,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 166,
+      "reasoning_output_tokens": 97,
+      "total_tokens": 27740
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 29021,
+      "cached_input_tokens": 27410,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 242,
+      "reasoning_output_tokens": 158,
+      "total_tokens": 29263
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 29345,
+      "cached_input_tokens": 28690,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 27,
+      "reasoning_output_tokens": 15,
+      "total_tokens": 29372
+    }
+  ],
+  "input_tokens": 116009,
+  "cached_input_tokens": 60032,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 542,
+  "reasoning_output_tokens": 270,
+  "total_tokens": 116551,
+  "provider_cost_usd": 0.123377,
+  "provider_balance_after_usd": 772.1258955,
+  "provider_total_cost_after_usd": 27.8741045,
+  "tool_call_breakdown": {
+    "browser_take_screenshot": 1,
+    "browser_run_code_unsafe": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_take_screenshot",
+      "status": "completed",
+      "arguments": {
+        "scale": "css"
+      },
+      "obs_chars": 383,
+      "obs_bytes": 383,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 11160,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_run_code_unsafe",
+      "status": "completed",
+      "arguments": {
+        "code": "async (page) => { await page.mouse.click(199, 271); return 'Clicked the green START button area.' }"
+      },
+      "obs_chars": 198,
+      "obs_bytes": 198,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b12_opaque_canvas_click_armA_2.jsonl",
+  "stderr_log": "raw/transcripts/b12_opaque_canvas_click_armA_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b12_opaque_canvas_click_armA_2.json",
+  "prompt_sha256": "3b65eb99022dc5ef8cc3fb50c9d35109f8a6b9b2ddd8c9951e23a5a83686e2be"
+}

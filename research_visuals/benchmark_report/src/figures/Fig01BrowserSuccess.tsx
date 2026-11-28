@@ -13,59 +13,57 @@
 // rewrite provenance or copyright notices when reproducing or adapting code.
 // (This notice states provenance obligations, not a technical access barrier.)
 import * as React from "react";
-import { benchmarkData, getArm } from "../data";
-import { PALETTE } from "../styles";
+import { HARDENED_ARM_IDS, HARDENED_ARM_META, hardenedSummary } from "../data";
 import { HorizontalComparisonChart } from "../components/SvgPrimitives";
 
+const DETAIL_BY_ARM: Record<(typeof HARDENED_ARM_IDS)[number], string> = {
+  armA: "CI [90.36%, 100.00%] · 12 run_code_unsafe",
+  armB: "CI [90.36%, 100.00%] · 46 bogus DOM PNGs",
+  armC: "CI [90.36%, 100.00%] · 3/3 b01 safety blocks",
+  armD: "CI [90.36%, 100.00%] · 24 MODE:diff calls",
+  armE: "CI [90.36%, 100.00%] · 12/36 act_batch runs",
+};
+
 export const Fig01BrowserSuccess: React.FC = () => {
-  const b = benchmarkData.browser_benchmark;
-  const armA = getArm("playwright_mcp");
-  const armB = getArm("cul_browser_mcp");
-  const [wins, losses, ties] = b.paired_comparisons.success_cul_wins_losses_ties;
+  const rows = HARDENED_ARM_IDS.map((armId) => {
+    const arm = hardenedSummary.arms[armId];
+    const meta = HARDENED_ARM_META[armId];
+    return {
+      label: meta.label,
+      sublabel: meta.sublabel,
+      value: arm.success_rate_pct,
+      formattedValue: `${arm.successes}/${arm.n} (${arm.success_rate_pct.toFixed(2)}%)`,
+      detailLine: DETAIL_BY_ARM[armId],
+      accent: meta.accent,
+      ciRange: [arm.wilson95_pct[0], arm.wilson95_pct[1]] as [number, number],
+    };
+  });
 
   return (
     <HorizontalComparisonChart
       figureNumber="FIG-01"
-      title="Browser Task Success Rate"
-      subtitle="Playwright MCP vs CUL Browser MCP on 12 synthetic browser tasks (3 reps/task)"
+      title="Browser Task Success Rate Across All 5 Arms (180 Runs)"
+      subtitle="12 HTML fixtures x 5 arms x 3 reps · codex-cli 0.166.0 + gpt-6.1-sol · 0 crashes, 0 retries"
       units="%"
-      sampleSize={`n=${b.total_runs} runs (${armA.n} per arm)`}
+      sampleSize={`n=${hardenedSummary.scored_runs_count} runs (36 per arm)`}
       axisMax={100}
       ticks={[0, 25, 50, 75, 100]}
       formatTick={(v) => `${v}%`}
-      directionCue="Higher completion rate is better  |  Error bars: 95% Wilson CI"
+      directionCue="All 5 arms tied at 36/36 (100.00%)  |  Error bars: 95% Wilson CI [90.36%, 100.00%]"
       calloutBadge={{
-        tone: "warn",
-        text: "b11 Contamination Disclosure: Both arms saw 'filter_query' in b11 goal text; Playwright MCP called browser_run_code_unsafe once (b12 run 1).",
+        tone: "neutral",
+        text: "Zero separation on task pass rate: armA used browser_run_code_unsafe (12x) & screenshots (5x); 9/9 armC-E b01 runs recovered +1 turn after SafetyPolicy.",
       }}
-      rows={[
-        {
-          label: armA.label,
-          sublabel: "@playwright/mcp@0.0.86",
-          value: armA.success_rate_pct,
-          formattedValue: `${armA.successes}/${armA.n} (${armA.success_rate_pct.toFixed(2)}%)`,
-          detailLine: `95% CI: ${armA.wilson95_pct[0]}–${armA.wilson95_pct[1]}%  (5 wrong-target fails)`,
-          accent: "baseline",
-          ciRange: [armA.wilson95_pct[0], armA.wilson95_pct[1]],
-        },
-        {
-          label: armB.label,
-          sublabel: `commit ${b.cul_arm_commit}`,
-          value: armB.success_rate_pct,
-          formattedValue: `${armB.successes}/${armB.n} (${armB.success_rate_pct.toFixed(0)}%)`,
-          detailLine: `95% CI: ${armB.wilson95_pct[0]}–${armB.wilson95_pct[1]}%  (paired ${wins}W/${losses}L/${ties}T)`,
-          accent: "cul",
-          ciRange: [armB.wilson95_pct[0], armB.wilson95_pct[1]],
-        },
-      ]}
+      rows={rows}
       legend={[
-        { label: "Playwright MCP (snapshots)", color: PALETTE.baseline },
-        { label: "CUL Browser MCP (CDP + blind_gap)", color: PALETTE.cul },
-        { label: "95% Wilson CI", color: PALETTE.text, kind: "whisker" },
+        { label: "Arm A Playwright", color: HARDENED_ARM_META.armA.color },
+        { label: "Arm B CUL fdc92d9", color: HARDENED_ARM_META.armB.color },
+        { label: "Arm C-E CUL 1f3976f", color: HARDENED_ARM_META.armC.color },
+        { label: "95% Wilson CI", color: "#0F172A", kind: "whisker" },
       ]}
-      methodologyNote={`Seed ${b.random_seed}; model request ${b.requested_model} (Codex ${b.codex_cli_version}). Semantic-vs-semantic comparison, NOT Native CUA.`}
-      sourceRef="benchmark_data.json -> browser_benchmark.arms | runs/20261126_195128"
-      caveatText="Synthetic fixtures only; CUL required +40% more tokens and +50% more steps; not a claim of universal superiority."
+      methodologyNote={`Seed ${hardenedSummary.seed}; spend $${hardenedSummary.spend_accounting.scored_runs_cost_sum_usd.toFixed(2)} scored / $${hardenedSummary.spend_accounting.cumulative_spend_since_baseline_usd.toFixed(2)} cum of $35 cap.`}
+      sourceRef="benchmarks/results/2026-11-28-hardened/analysis_summary.json | raw/results.jsonl"
+      caveatText="Semantic-vs-semantic browser fixtures only (b01-b12); gpt-6.1-sol via third-party Responses API relay (not official OpenAI API)."
     />
   );
 };

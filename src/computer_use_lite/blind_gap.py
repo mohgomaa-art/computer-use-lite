@@ -21,10 +21,12 @@ export a small cropped PNG an agent can inspect on demand.
 """
 import ctypes
 from ctypes import wintypes
+import os
 from pathlib import Path
 
+from . import platform_win32
 from .desktop_cursor_overlay import is_overlay_hwnd, temporarily_hidden_overlays
-from .resolver import INTERACTIVE
+from .roles import INTERACTIVE_ROLES as INTERACTIVE
 
 MIN_CANVAS_FRACTION = 0.25      # a canvas this big dominates the surface
 SMALL_CANVAS_FRACTION = 0.05    # smaller interactive canvas (charts, editors) when sparse
@@ -51,30 +53,16 @@ _GW_HWNDPREV = 3
 
 
 def _virtual_screen():
-    u32 = ctypes.WinDLL("user32", use_last_error=True)
-    return u32.GetSystemMetrics(76), u32.GetSystemMetrics(77), u32.GetSystemMetrics(78), u32.GetSystemMetrics(79)
+    return platform_win32.virtual_screen_rect()
 
 
 def _is_window_cloaked(hwnd):
     """Return True if DWM reports the window is currently cloaked (hidden workspace / virtual desktop)."""
-    try:
-        dwmapi = ctypes.WinDLL("dwmapi")
-        dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
-        dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
-        cloaked = wintypes.DWORD(0)
-        hr = dwmapi.DwmGetWindowAttribute(
-            wintypes.HWND(hwnd),
-            wintypes.DWORD(_DWMWA_CLOAKED),
-            ctypes.byref(cloaked),
-            wintypes.DWORD(ctypes.sizeof(cloaked)),
-        )
-        return hr == 0 and cloaked.value != 0
-    except Exception:
-        return False
+    return platform_win32.is_window_cloaked(int(hwnd))
 
 
-def _is_window_occluded_or_bg(hwnd, bbox):
-    """Return True if target HWND is non-foreground, minimized, or overlapped by a higher Z-order window."""
+def _is_window_occluded_or_bg(hwnd, bbox, require_foreground=True):
+    """Return True if target HWND is minimized, cloaked, non-foreground (when required), or occluded by a higher Z-order window."""
     u32 = ctypes.WinDLL("user32", use_last_error=True)
     u32.IsWindow.argtypes = [wintypes.HWND]
     u32.IsWindow.restype = wintypes.BOOL
@@ -92,10 +80,13 @@ def _is_window_occluded_or_bg(hwnd, bbox):
     target = wintypes.HWND(hwnd)
     if u32.IsIconic(target):
         return True
-    fg = int(u32.GetForegroundWindow() or 0)
-    if fg != int(hwnd):
-        return True
+    if require_foreground:
+        fg = int(u32.GetForegroundWindow() or 0)
+        if fg != int(hwnd):
+            return True
     if not u32.IsWindow(target):
+        return True
+    if _is_window_cloaked(int(hwnd)):
         return True
 
     left, top, right, bottom = bbox
@@ -123,45 +114,185 @@ def _is_window_occluded_or_bg(hwnd, bbox):
     return False
 
 
-def detect(session, elements, viewport):
+def _is_os_frame_control(el):
+    """Return True for Windows non-client titlebar buttons that do not reflect interior UIA."""
+    aid = (el.get("automation_id") or "").strip()
+    role = (el.get("role") or "").strip().lower()
+    name = (el.get("name") or "").strip()
+    if aid in {"Minimize-Restore", "Close"} and role == "button":
+        return True
+    if role == "menuitem" and name == "System" and not aid:
+        return True
+    return False
+
+
+def _rect_intersection_area(a, b):
+    ax1, ay1, aw, ah = a[:4]
+    bx1, by1, bw, bh = b[:4]
+    ix1 = max(ax1, bx1)
+    iy1 = max(ay1, by1)
+    ix2 = min(ax1 + aw, bx1 + bw)
+    iy2 = min(ay1 + ah, by1 + bh)
+    if ix2 <= ix1 or iy2 <= iy1:
+        return 0.0
+    return float((ix2 - ix1) * (iy2 - iy1))
+
+
+def dwm_aligned_viewport(session, viewport):
+    """Align viewport bounds to visible DWM frame when session exposes a Win32 HWND."""
+    vx, vy, vw, vh = [int(round(v)) for v in viewport[:4]]
+    hwnd = getattr(session, "hwnd", None)
+    if hwnd is None:
+        return [vx, vy, max(1, vw), max(1, vh)]
+    try:
+        dwm = platform_win32.dwm_extended_bounds(int(hwnd))
+    except Exception:
+        dwm = None
+    if dwm and len(dwm) >= 4 and dwm[2] > 0 and dwm[3] > 0:
+        return [int(dwm[0]), int(dwm[1]), int(dwm[2]), int(dwm[3])]
+    return [vx, vy, max(1, vw), max(1, vh)]
+
+
+def analyze_surface_density(elements, viewport, *, canvas_rects=(), grid_cols=4, grid_rows=3):
+    """Compute viewport interactive area coverage and find largest contiguous empty surface cell block."""
+    vx, vy, vw, vh = [int(round(v)) for v in viewport[:4]]
+    vw = max(1, vw)
+    vh = max(1, vh)
+    v_area = float(vw * vh)
+    interior = [e for e in elements if e.get("role") in INTERACTIVE and not _is_os_frame_control(e)]
+    covered = 0.0
+    for el in interior:
+        covered += _rect_intersection_area(el["box"], [vx, vy, vw, vh])
+    density = round(min(1.0, covered / v_area), 4)
+
+    cols = max(1, int(grid_cols))
+    rows = max(1, int(grid_rows))
+    cell_w = vw / float(cols)
+    cell_h = vh / float(rows)
+    occupied = [[False] * cols for _ in range(rows)]
+    for r_idx in range(rows):
+        cy = vy + r_idx * cell_h
+        for c_idx in range(cols):
+            cx = vx + c_idx * cell_w
+            cbox = [cx, cy, cell_w, cell_h]
+            if any(_overlaps(el["box"], cbox) for el in interior) or any(_overlaps(cb, cbox) for cb in canvas_rects):
+                occupied[r_idx][c_idx] = True
+
+    # Find largest empty cell rectangle in grid coordinates
+    best_cells = 0
+    best_rect = (0, 0, 0, 0)
+    for r1 in range(rows):
+        for c1 in range(cols):
+            if occupied[r1][c1]:
+                continue
+            max_c2 = cols - 1
+            for r2 in range(r1, rows):
+                for c2 in range(c1, max_c2 + 1):
+                    if occupied[r2][c2]:
+                        max_c2 = c2 - 1
+                        break
+                if max_c2 < c1:
+                    break
+                cells = (r2 - r1 + 1) * (max_c2 - c1 + 1)
+                if cells > best_cells:
+                    best_cells = cells
+                    best_rect = (c1, r1, max_c2, r2)
+
+    if best_cells > 0:
+        bc1, br1, bc2, br2 = best_rect
+        empty_box = [
+            int(round(vx + bc1 * cell_w)),
+            int(round(vy + br1 * cell_h)),
+            max(1, int(round((bc2 - bc1 + 1) * cell_w))),
+            max(1, int(round((br2 - br1 + 1) * cell_h))),
+        ]
+        empty_frac = round(_area(empty_box) / v_area, 3)
+    else:
+        empty_box = [vx, vy, 0, 0]
+        empty_frac = 0.0
+
+    occupied_count = sum(1 for row in occupied for cell in row if cell)
+    return {
+        "interactive_density": density,
+        "occupied_cells": occupied_count,
+        "total_cells": rows * cols,
+        "largest_empty_box": empty_box,
+        "largest_empty_fraction": empty_frac,
+    }
+
+
+def detect(session, elements, viewport, *, detect_density_gap=None):
     """Return blind regions as [{kind, box, reason, area_fraction}]."""
     regions = []
-    vw, vh = viewport[2], viewport[3]
+    aligned_vp = dwm_aligned_viewport(session, viewport)
+    vw, vh = aligned_vp[2], aligned_vp[3]
     v_area = max(vw * vh, 1)
     interactive = [e for e in elements if e.get("role") in INTERACTIVE]
+    interior_interactive = [e for e in interactive if not _is_os_frame_control(e)]
+    canvas_boxes = list(session.canvas_rects()) if hasattr(session, "canvas_rects") else []
 
-    if hasattr(session, "canvas_rects"):
-        for box in session.canvas_rects():
-            frac = _area(box) / v_area
-            if frac >= MIN_CANVAS_FRACTION:
+    for box in canvas_boxes:
+        frac = _area(box) / v_area
+        if frac >= MIN_CANVAS_FRACTION:
+            regions.append({
+                "kind": "opaque_canvas",
+                "box": [round(v, 1) for v in box],
+                "area_fraction": round(frac, 3),
+                "reason": "canvas covers %.0f%% of the viewport; DOM/AX sees one node" % (frac * 100),
+            })
+        elif frac >= SMALL_CANVAS_FRACTION and box[2] >= SMALL_CANVAS_MIN_W and box[3] >= SMALL_CANVAS_MIN_H:
+            expanded = [box[0] - NEARBY_PAD, box[1] - NEARBY_PAD,
+                        box[2] + 2 * NEARBY_PAD, box[3] + 2 * NEARBY_PAD]
+            nearby = sum(1 for e in interactive if _overlaps(e["box"], expanded))
+            if nearby <= MAX_NEARBY_INTERACTIVE:
                 regions.append({
-                    "kind": "opaque_canvas",
+                    "kind": "small_opaque_canvas",
                     "box": [round(v, 1) for v in box],
                     "area_fraction": round(frac, 3),
-                    "reason": "canvas covers %.0f%% of the viewport; DOM/AX sees one node" % (frac * 100),
+                    "reason": "canvas covers %.1f%% of the viewport with <=%d interactive DOM nodes nearby"
+                              % (frac * 100, nearby),
                 })
-            elif frac >= SMALL_CANVAS_FRACTION and box[2] >= SMALL_CANVAS_MIN_W and box[3] >= SMALL_CANVAS_MIN_H:
-                expanded = [box[0] - NEARBY_PAD, box[1] - NEARBY_PAD,
-                            box[2] + 2 * NEARBY_PAD, box[3] + 2 * NEARBY_PAD]
-                nearby = sum(1 for e in interactive if _overlaps(e["box"], expanded))
-                if nearby <= MAX_NEARBY_INTERACTIVE:
-                    regions.append({
-                        "kind": "small_opaque_canvas",
-                        "box": [round(v, 1) for v in box],
-                        "area_fraction": round(frac, 3),
-                        "reason": "canvas covers %.1f%% of the viewport with <=%d interactive DOM nodes nearby"
-                                  % (frac * 100, nearby),
-                    })
 
-    if not hasattr(session, "canvas_rects") and len(interactive) < MIN_INTERACTIVE \
+    if hasattr(session, "opaque_surfaces"):
+        for sbox in session.opaque_surfaces():
+            frac = _area(sbox) / v_area
+            if frac >= SMALL_CANVAS_FRACTION:
+                regions.append({
+                    "kind": "opaque_surface",
+                    "box": [round(v, 1) for v in sbox],
+                    "area_fraction": round(frac, 3),
+                    "reason": "opaque native surface covers %.1f%% of viewport" % (frac * 100),
+                })
+
+    if not hasattr(session, "canvas_rects") and len(interior_interactive) < MIN_INTERACTIVE \
             and v_area >= MIN_WINDOW_AREA:
         regions.append({
             "kind": "low_uia",
-            "box": list(viewport),
+            "box": list(aligned_vp),
             "area_fraction": 1.0,
-            "reason": "window exposes only %d interactive UIA controls in %d x %d px"
-                      % (len(interactive), vw, vh),
+            "reason": "window exposes only %d interior interactive UIA controls in %d x %d px"
+                      % (len(interior_interactive), vw, vh),
         })
+        return regions
+
+    if detect_density_gap is None:
+        detect_density_gap = (
+            os.environ.get("CUL_BLIND_DENSITY", "").strip() == "1"
+            or bool(getattr(session, "enable_density_gap", False))
+        )
+    if detect_density_gap and v_area >= MIN_WINDOW_AREA and not regions:
+        density_info = analyze_surface_density(interior_interactive, aligned_vp, canvas_rects=canvas_boxes)
+        if density_info["interactive_density"] < 0.025 and density_info["largest_empty_fraction"] >= 0.45:
+            regions.append({
+                "kind": "sparse_surface",
+                "box": [float(v) for v in density_info["largest_empty_box"]],
+                "area_fraction": density_info["largest_empty_fraction"],
+                "interactive_density": density_info["interactive_density"],
+                "reason": (
+                    "interactive UI coverage is %.2f%% leaving %.0f%% uncovered opaque viewport region"
+                    % (density_info["interactive_density"] * 100, density_info["largest_empty_fraction"] * 100)
+                ),
+            })
     return regions
 
 
@@ -181,17 +312,46 @@ class _BITMAPINFOHEADER(ctypes.Structure):
     ]
 
 
+def dwm_crop_aligned_rect(
+    rect_ltrb: tuple[int, int, int, int],
+    crop_bbox: tuple[int, int, int, int],
+    dwm_bounds: list[int] | tuple[int, int, int, int] | None = None,
+) -> tuple[int, int, int, int]:
+    """Compute DIB crop box (l, t, r, b) aligned with Win32 PrintWindow + DWM extended bounds."""
+    rl, rt, rr, rb = [int(v) for v in rect_ltrb]
+    ww = max(1, rr - rl)
+    wh = max(1, rb - rt)
+    cl, ct, cr, cb = [int(v) for v in crop_bbox]
+    if dwm_bounds and len(dwm_bounds) >= 4:
+        ex, ey, ew, eh = [int(v) for v in dwm_bounds[:4]]
+        # Clamp off-shadow crops to the visible DWM frame when crop exceeds shadow borders only slightly
+        if cl >= ex - 8 and cr <= ex + ew + 8 and ct >= ey - 8 and cb <= ey + eh + 8:
+            cl = max(cl, ex)
+            ct = max(ct, ey)
+            cr = min(cr, ex + ew)
+            cb = min(cb, ey + eh)
+    rel_l = max(0, min(ww - 1, cl - rl))
+    rel_t = max(0, min(wh - 1, ct - rt))
+    rel_r = max(rel_l + 1, min(ww, cr - rl))
+    rel_b = max(rel_t + 1, min(wh, cb - rt))
+    return (rel_l, rel_t, rel_r, rel_b)
+
+
 def _capture_hwnd_printwindow(hwnd, crop_bbox):
     """Fallback desktop capture via PrintWindow when ImageGrab is blocked (e.g. non-interactive desktop)."""
-    from PIL import Image
+    from PIL import Image, ImageOps
 
+    platform_win32.ensure_dpi_awareness()
     u32 = ctypes.WinDLL("user32", use_last_error=True)
     gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+    u32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    u32.GetWindowLongW.restype = wintypes.LONG
     rect = wintypes.RECT()
     if not u32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
         raise OSError(f"GetWindowRect failed for hwnd={hwnd}")
     ww = max(1, rect.right - rect.left)
     wh = max(1, rect.bottom - rect.top)
+    ext = platform_win32.dwm_extended_bounds(int(hwnd))
     hdc = u32.GetWindowDC(wintypes.HWND(hwnd))
     if not hdc:
         raise OSError(f"GetWindowDC failed for hwnd={hwnd}")
@@ -204,11 +364,12 @@ def _capture_hwnd_printwindow(hwnd, crop_bbox):
         raw = ctypes.create_string_buffer(ww * wh * 4)
         gdi32.GetDIBits(memdc, hbmp, 0, wh, raw, ctypes.byref(bmi), 0)
         img = Image.frombuffer("RGBA", (ww, wh), raw, "raw", "BGRA", 0, 1).convert("RGB")
-        cl, ct, cr, cb = crop_bbox
-        rel_l = max(0, min(ww - 1, cl - rect.left))
-        rel_t = max(0, min(wh - 1, ct - rect.top))
-        rel_r = max(rel_l + 1, min(ww, cr - rect.left))
-        rel_b = max(rel_t + 1, min(wh, cb - rect.top))
+        # WS_EX_LAYOUTRTL (0x00400000) causes PrintWindow bitmaps to be horizontally mirrored relative to screen coords.
+        if u32.GetWindowLongW(wintypes.HWND(hwnd), -20) & 0x00400000:
+            img = ImageOps.mirror(img)
+        rel_l, rel_t, rel_r, rel_b = dwm_crop_aligned_rect(
+            (rect.left, rect.top, rect.right, rect.bottom), crop_bbox, dwm_bounds=ext
+        )
         if (rel_l, rel_t, rel_r, rel_b) != (0, 0, ww, wh):
             return img.crop((rel_l, rel_t, rel_r, rel_b))
         return img

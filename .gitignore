@@ -52,10 +52,16 @@ desktop.ini
 /research_visuals/**/dist/
 *.tsbuildinfo
 
+# Generated per-run API relay configs and caches inside benchmark bundles
+/benchmarks/results/**/pilot/configs/
+/benchmarks/results/**/raw/configs/
+/benchmarks/results/**/__pycache__/
+
 *.png
 !/docs/assets/benchmarks/*.png
 !/docs/assets/brand/*.png
 !/docs/assets/evidence/*.png
+!/docs/assets/media/*.png
 *.tmp
 *.bak
 *.orig

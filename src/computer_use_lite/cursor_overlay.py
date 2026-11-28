@@ -12,6 +12,8 @@
 # from original source code; and must never remove, replace, falsify, or silently
 # rewrite provenance or copyright notices when reproducing or adapting code.
 # (This notice states provenance obligations, not a technical access barrier.)
+# AI Modification Note: Added OVERLAY_CONFIG constants and Fix A (350ms delayed busy progress
+# shape switching without redundant DOM glyph rebuilds).
 """Obsidian-Chrome 3D agent cursor geometry, design tokens, and CSP-safe Chromium overlay.
 
 Provides a unified 64x64 vector cursor registry (26+ OS/CSS variants locked to a fixed
@@ -20,6 +22,7 @@ Trusted-Types / strict-CSP safe DOM+SVG overlay bridge for Chromium agent visual
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import json
 import os
 
@@ -48,6 +51,31 @@ DESIGN_TOKENS = {
 
 _EXTRUDE_X, _EXTRUDE_Y = DESIGN_TOKENS["extrudeOffset"]
 _RIM_W = str(DESIGN_TOKENS["outerRimPx"])
+
+CUL_GREEN = "#0E9F6E"
+
+OVERLAY_CONFIG = {
+    "culGreen": CUL_GREEN,
+    "busyDelayMs": 350,
+    "errorResetMs": 900,
+    "maxTiltDeg": 5.0,
+    "clickPulseGapMs": 120,
+    "pressMs": 60,
+    "pressScale": 0.90,
+    "morphMs": 120,
+    "reducedMorphMs": 80,
+    "glideMinMs": 120,
+    "glideMaxMs": 450,
+    "glideRefPx": 900,
+    "glideLongThresholdPx": 320,
+    "glideSpringTau": 5.5,
+    "maxDtMs": 50,
+    "hiddenTabTimeoutPadMs": 250,
+    "hiddenTabTimeoutMaxMs": 700,
+    "glowPulseMs": 2400,
+    "glowFadeInMs": 200,
+    "glowFadeOutMs": 250,
+}
 _BODY_GRAD = "url(#cul-obs-body)"
 _FACET_GRAD = "url(#cul-obs-facet)"
 _OUTER_RIM = "url(#cul-outer-rim)"
@@ -417,11 +445,13 @@ _GRADIENT_SPECS = [
 ]
 
 
+@lru_cache(maxsize=1)
 def build_overlay_init_script() -> str:
     """Return a CSP-safe, Trusted-Types-safe JS controller mounting the 3D cursor overlay."""
     specs_json = json.dumps(CURSOR_SPECS, separators=(",", ":"))
     aliases_json = json.dumps(CSS_CURSOR_ALIASES, separators=(",", ":"))
     grads_json = json.dumps(_GRADIENT_SPECS, separators=(",", ":"))
+    config_json = json.dumps(OVERLAY_CONFIG, separators=(",", ":"))
 
     return f"""(() => {{
   const SYM = Symbol.for('cul.agent.cursor');
@@ -429,15 +459,20 @@ def build_overlay_init_script() -> str:
   const SPECS = {specs_json};
   const ALIASES = {aliases_json};
   const GRADS = {grads_json};
+  const CFG = {config_json};
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const SCALE = 32;
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let root = null, anchor = null, rig = null, press = null, morph = null, offset = null;
   let hostSvg = null, shapeLayer = null, dropShadow = null, halo = null, ripples = null, wake = null, wakeCtx = null;
-  let activeId = 'default', preBusyId = 'default', curX = 640, curY = 360, tiltX = 0, tiltY = 0, tvx = 0, tvy = 0;
+  let glowEl = null, glowAnim = null, glowActive = false;
+  let activeId = 'default', preBusyId = 'default', lastActionId = 'default', curX = 640, curY = 360, tiltX = 0, tiltY = 0, tvx = 0, tvy = 0;
   let prevX = 640, prevY = 360, rafId = 0, busy = false, lastTickTs = 0;
-  let pressTimer = 0, pressAnim = null, cursorSheet = null;
+  let vpW = 1280, vpH = 720, resizeBound = false;
+  let busyTimer = 0, errorTimer = 0, pressTimer = 0, pressAnim = null, cursorSheet = null;
+  let glideSeq = 0, activeGlide = null;
+  const pulseTimers = [];
   let lastHaloKey = '', lastHaloSize = '', lastHaloTone = '';
   let lastOutcome = null, lastOutcomeReason = '', clickCount = 0, outcomeCount = 0;
   const particles = [];
@@ -447,6 +482,65 @@ def build_overlay_init_script() -> str:
     unverified: ['rgba(245,158,11,0.92)', 'rgba(245,158,11,0.24)'],
     error: ['rgba(244,63,94,0.95)', 'rgba(244,63,94,0.26)'],
   }};
+
+  function clearBusyTimer() {{
+    if (busyTimer) {{
+      clearTimeout(busyTimer);
+      busyTimer = 0;
+    }}
+  }}
+
+  function clearErrorTimer() {{
+    if (errorTimer) {{
+      clearTimeout(errorTimer);
+      errorTimer = 0;
+    }}
+  }}
+
+  function clearPulseTimers() {{
+    while (pulseTimers.length) {{
+      clearTimeout(pulseTimers.pop());
+    }}
+  }}
+
+  function triggerPressPulse(px, py) {{
+    if (press) {{
+      if (pressTimer) {{
+        clearTimeout(pressTimer);
+        pressTimer = 0;
+      }}
+      if (pressAnim) {{
+        try {{ pressAnim.cancel(); }} catch (_e) {{}}
+        pressAnim = null;
+      }}
+      let animated = false;
+      const ms = CFG.pressMs;
+      const sc = CFG.pressScale;
+      if (!reduced && typeof press.animate === 'function') {{
+        press.style.transform = 'scale(1) translateZ(0px)';
+        try {{
+          pressAnim = press.animate(
+            [
+              {{ transform: `scale(${{sc}}) translateZ(-6px)` }},
+              {{ transform: 'scale(1) translateZ(0px)' }},
+            ],
+            {{ duration: ms, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }}
+          );
+          pressAnim.onfinish = () => {{ pressAnim = null; }};
+          pressAnim.oncancel = () => {{ pressAnim = null; }};
+          animated = true;
+        }} catch (_e) {{}}
+      }}
+      if (!animated) {{
+        press.style.transform = reduced ? 'scale(1)' : `scale(${{sc}}) translateZ(-6px)`;
+        pressTimer = setTimeout(() => {{
+          pressTimer = 0;
+          if (press) press.style.transform = 'scale(1) translateZ(0px)';
+        }}, ms);
+      }}
+    }}
+    spawnRipple(px, py, 'input');
+  }}
 
   function svgEl(tag, attrs) {{
     const el = document.createElementNS(SVG_NS, tag);
@@ -514,9 +608,35 @@ def build_overlay_init_script() -> str:
     flt.appendChild(dropShadow);
     defs.appendChild(flt);
 
+    glowEl = document.createElement('div');
+    glowEl.setAttribute('data-cul-takeover-glow', '1');
+    Object.assign(glowEl.style, {{
+      position:'fixed', inset:'0px', pointerEvents:'none', zIndex:'2147483646',
+      opacity:'0', willChange:'opacity',
+      boxShadow: [
+        'inset 0 0 18px rgba(14, 159, 110, 0.34)',
+        'inset 0 0 42px rgba(14, 159, 110, 0.22)',
+        'inset 0 0 84px rgba(14, 159, 110, 0.12)',
+        'inset 0 0 138px rgba(14, 159, 110, 0.06)',
+      ].join(', '),
+    }});
+
     wake = document.createElement('canvas');
     Object.assign(wake.style, {{position:'fixed', inset:'0px', width:'100%', height:'100%', pointerEvents:'none'}});
     wakeCtx = wake.getContext('2d');
+    const syncWakeSize = () => {{
+      vpW = window.innerWidth || 1280;
+      vpH = window.innerHeight || 720;
+      if (wake && (wake.width !== vpW || wake.height !== vpH)) {{
+        wake.width = vpW;
+        wake.height = vpH;
+      }}
+    }};
+    syncWakeSize();
+    if (!resizeBound) {{
+      resizeBound = true;
+      window.addEventListener('resize', syncWakeSize, {{passive: true}});
+    }}
 
     halo = document.createElement('div');
     Object.assign(halo.style, {{
@@ -526,16 +646,19 @@ def build_overlay_init_script() -> str:
     }});
 
     ripples = document.createElement('div');
+    ripples.setAttribute('data-cul-ripples', '1');
     Object.assign(ripples.style, {{position:'fixed', inset:'0px', pointerEvents:'none'}});
 
     anchor = document.createElement('div');
+    anchor.setAttribute('data-cul-anchor', '1');
     Object.assign(anchor.style, {{position:'fixed', top:'0px', left:'0px', pointerEvents:'none', willChange:'transform'}});
 
     rig = document.createElement('div');
+    rig.setAttribute('data-cul-rig', '1');
     Object.assign(rig.style, {{perspective:'260px', transformOrigin:'0px 0px', willChange:'transform'}});
 
     press = document.createElement('div');
-    Object.assign(press.style, {{transformOrigin:'0px 0px', transition:'transform 95ms cubic-bezier(0.22,1,0.36,1)', willChange:'transform'}});
+    Object.assign(press.style, {{transformOrigin:'0px 0px', willChange:'transform'}});
 
     morph = document.createElement('div');
     Object.assign(morph.style, {{transformOrigin:'0px 0px', willChange:'transform, opacity'}});
@@ -553,7 +676,7 @@ def build_overlay_init_script() -> str:
     press.appendChild(morph);
     rig.appendChild(press);
     anchor.appendChild(rig);
-    root.append(wake, halo, ripples, anchor);
+    root.append(glowEl, wake, halo, ripples, anchor);
     targetParent.appendChild(host);
     applyShape(activeId, false);
     place(curX, curY, false);
@@ -572,16 +695,26 @@ def build_overlay_init_script() -> str:
     const ox = -(spec.hotspot[0] * ratio);
     const oy = -(spec.hotspot[1] * ratio);
     offset.style.transform = `translate3d(${{ox}}px, ${{oy}}px, 0px)`;
-    if (id !== 'progress' && id !== 'not-allowed') preBusyId = id;
+    if (id !== 'progress' && id !== 'not-allowed') {{
+      preBusyId = id;
+      lastActionId = id;
+    }}
     if (shapeLayer && (id !== activeId || shapeLayer.childNodes.length === 0)) {{
       activeId = id;
       while (shapeLayer.firstChild) shapeLayer.removeChild(shapeLayer.firstChild);
       for (const s of spec.shapes) shapeLayer.appendChild(buildNode(s));
-      if (animateMorph && !reduced && morph.animate) {{
-        morph.animate(
-          [{{transform:'scale(0.84)', opacity:0.72}}, {{transform:'scale(1.06)', opacity:1}}, {{transform:'scale(1)', opacity:1}}],
-          {{duration:160, easing:'cubic-bezier(0.22,1,0.36,1)'}}
-        );
+      if (animateMorph && morph.animate) {{
+        if (reduced) {{
+          morph.animate(
+            [{{opacity:0.4}}, {{opacity:1}}],
+            {{duration:CFG.reducedMorphMs, easing:'linear'}}
+          );
+        }} else {{
+          morph.animate(
+            [{{transform:'scale(0.90)', opacity:0.25}}, {{transform:'scale(1)', opacity:1}}],
+            {{duration:CFG.morphMs, easing:'cubic-bezier(0.22,1,0.36,1)'}}
+          );
+        }}
       }}
     }}
   }}
@@ -597,45 +730,78 @@ def build_overlay_init_script() -> str:
     if (!rafId) rafId = window.requestAnimationFrame(tick);
   }}
 
+  function computeGlideEase(u, isLong) {{
+    if (u >= 1) return 1;
+    if (u <= 0) return 0;
+    if (isLong) {{
+      return u * u * u * (10 + u * (-15 + 6 * u));
+    }}
+    const k = CFG.glideSpringTau;
+    const norm = 1 - (1 + k) * Math.exp(-k);
+    return Math.min(1, Math.max(0, (1 - (1 + k * u) * Math.exp(-k * u)) / norm));
+  }}
+
   function tick(ts) {{
     rafId = 0;
     const now = typeof ts === 'number' ? ts : (window.performance ? performance.now() : Date.now());
-    const dt = lastTickTs ? Math.min(2.5, Math.max(0.25, (now - lastTickTs) / 16.6667)) : 1;
+    const rawDtMs = lastTickTs ? (now - lastTickTs) : 16.6667;
+    const dtMs = Math.min(CFG.maxDtMs, Math.max(0.5, rawDtMs));
+    const dt = dtMs / 16.6667;
     lastTickTs = now;
-    const dx = curX - prevX, dy = curY - prevY;
-    prevX = curX; prevY = curY;
-    const speed = Math.hypot(dx, dy);
-    const ty = Math.max(-12, Math.min(12, dx * 0.65));
-    const tx = Math.max(-12, Math.min(12, -dy * 0.65));
-    const damp = Math.pow(0.68, dt);
-    const spring = Math.min(1, 0.22 * dt);
-    tvx = (tvx + (tx - tiltX) * spring) * damp;
-    tvy = (tvy + (ty - tiltY) * spring) * damp;
-    tiltX += tvx * dt; tiltY += tvy * dt;
-    if (rig) rig.style.transform = `rotateX(${{tiltX.toFixed(2)}}deg) rotateY(${{tiltY.toFixed(2)}}deg)`;
 
-    if (speed > 4 && wakeCtx) {{
-      if (wake.width !== window.innerWidth || wake.height !== window.innerHeight) {{
-        wake.width = window.innerWidth; wake.height = window.innerHeight;
-      }}
-      particles.push({{x:curX, y:curY, r:Math.min(3.2, 1.4 + speed * 0.04), a:Math.min(0.42, 0.14 + speed * 0.006)}});
-      if (particles.length > 18) particles.shift();
-    }}
-    if (wakeCtx && (particles.length > 0 || speed > 4)) {{
-      const alphaDecay = Math.pow(0.84, dt);
-      const radiusDecay = Math.pow(0.96, dt);
-      wakeCtx.clearRect(0, 0, wake.width, wake.height);
-      for (let i = particles.length - 1; i >= 0; i--) {{
-        const p = particles[i];
-        p.a *= alphaDecay; p.r *= radiusDecay;
-        if (p.a < 0.015) {{ particles.splice(i, 1); continue; }}
-        wakeCtx.beginPath();
-        wakeCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        wakeCtx.fillStyle = `rgba(56, 189, 248, ${{p.a.toFixed(3)}})`;
-        wakeCtx.fill();
+    if (activeGlide) {{
+      const g = activeGlide;
+      if (document.hidden) {{
+        g.finish(true);
+      }} else {{
+        g.elapsedMs += dtMs;
+        const u = Math.min(1, g.elapsedMs / g.durationMs);
+        const e = computeGlideEase(u, g.isLong);
+        const arc = g.isLong ? Math.sin(u * Math.PI) * Math.min(10, g.dist * 0.03) : 0;
+        place(g.sx + (g.ex - g.sx) * e, g.sy + (g.ey - g.sy) * e - arc, false);
+        if (u >= 1) g.finish(true);
       }}
     }}
-    if (particles.length > 0 || Math.abs(tiltX) > 0.05 || Math.abs(tiltY) > 0.05 || Math.abs(tvx) > 0.05 || Math.abs(tvy) > 0.05) {{
+
+    if (!reduced) {{
+      const dx = curX - prevX, dy = curY - prevY;
+      prevX = curX; prevY = curY;
+      const speed = Math.hypot(dx, dy);
+      const clampTilt = (v) => Math.max(-CFG.maxTiltDeg, Math.min(CFG.maxTiltDeg, v));
+      const ty = clampTilt(dx * 0.45);
+      const tx = clampTilt(-dy * 0.45);
+      const damp = Math.pow(0.68, dt);
+      const spring = Math.min(1, 0.22 * dt);
+      tvx = (tvx + (tx - tiltX) * spring) * damp;
+      tvy = (tvy + (ty - tiltY) * spring) * damp;
+      tiltX = clampTilt(tiltX + tvx * dt);
+      tiltY = clampTilt(tiltY + tvy * dt);
+      if (rig) rig.style.transform = `rotateX(${{tiltX.toFixed(2)}}deg) rotateY(${{tiltY.toFixed(2)}}deg)`;
+
+      if (speed > 4 && wakeCtx) {{
+        particles.push({{x:curX, y:curY, r:Math.min(3.2, 1.4 + speed * 0.04), a:Math.min(0.42, 0.14 + speed * 0.006)}});
+        if (particles.length > 18) particles.shift();
+      }}
+      if (wakeCtx && (particles.length > 0 || speed > 4)) {{
+        const alphaDecay = Math.pow(0.84, dt);
+        const radiusDecay = Math.pow(0.96, dt);
+        wakeCtx.clearRect(0, 0, vpW, vpH);
+        for (let i = particles.length - 1; i >= 0; i--) {{
+          const p = particles[i];
+          p.a *= alphaDecay; p.r *= radiusDecay;
+          if (p.a < 0.015) {{ particles.splice(i, 1); continue; }}
+          wakeCtx.beginPath();
+          wakeCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          wakeCtx.fillStyle = `rgba(56, 189, 248, ${{p.a.toFixed(3)}})`;
+          wakeCtx.fill();
+        }}
+      }}
+    }} else if (rig && rig.style.transform !== 'none') {{
+      tiltX = 0; tiltY = 0; tvx = 0; tvy = 0;
+      rig.style.transform = 'none';
+    }}
+
+    if (activeGlide || (!reduced && (particles.length > 0 || Math.abs(tiltX) > 0.05 || Math.abs(tiltY) > 0.05 || Math.abs(tvx) > 0.05 || Math.abs(tvy) > 0.05))) {{
       scheduleTick();
     }} else {{
       lastTickTs = 0;
@@ -647,24 +813,24 @@ def build_overlay_init_script() -> str:
   }}
 
   function spawnRipple(x, y, tone = 'input') {{
-    if (!ripples || reduced) return;
+    if (!ripples) return;
     const [edge, glow] = RING_TONES[tone] || RING_TONES.input;
     const el = document.createElement('div');
     Object.assign(el.style, {{
       position:'fixed', left:`${{x}}px`, top:`${{y}}px`, width:'28px', height:'28px',
       borderRadius:'9999px', border:`1.5px solid ${{edge}}`,
-      background:`radial-gradient(circle, ${{glow}} 0%, rgba(56,189,248,0) 70%)`,
-      pointerEvents:'none',
+      background: reduced ? 'transparent' : `radial-gradient(circle, ${{glow}} 0%, rgba(56,189,248,0) 70%)`,
+      pointerEvents:'none', willChange:'transform, opacity',
     }});
     ripples.appendChild(el);
     if (el.animate) {{
-      const anim = el.animate(
-        [{{transform:'translate(-50%,-50%) scale(0.2)', opacity:0.85}}, {{transform:'translate(-50%,-50%) scale(2.1)', opacity:0}}],
-        {{duration:420, easing:'cubic-bezier(0.16,1,0.3,1)'}}
-      );
+      const frames = reduced
+        ? [{{transform:'translate3d(-50%,-50%,0) scale(1)', opacity:0.42}}, {{transform:'translate3d(-50%,-50%,0) scale(1)', opacity:0}}]
+        : [{{transform:'translate3d(-50%,-50%,0) scale(0.2)', opacity:0.85}}, {{transform:'translate3d(-50%,-50%,0) scale(2.1)', opacity:0}}];
+      const anim = el.animate(frames, {{duration: reduced ? 110 : 420, easing:'cubic-bezier(0.16,1,0.3,1)'}});
       anim.onfinish = () => el.remove();
     }} else {{
-      setTimeout(() => el.remove(), 430);
+      setTimeout(() => el.remove(), reduced ? 120 : 430);
     }}
   }}
 
@@ -696,73 +862,75 @@ def build_overlay_init_script() -> str:
     halo.style.opacity = '1';
   }}
 
+  function cancelActiveGlide() {{
+    glideSeq += 1;
+    if (activeGlide) {{
+      const g = activeGlide;
+      activeGlide = null;
+      try {{ g.finish(false); }} catch (_e) {{}}
+    }}
+  }}
+
   const api = {{
     moveTo(x, y, cursorId, opts = {{}}) {{
       if (!ensureMounted()) return;
+      clearErrorTimer();
+      cancelActiveGlide();
       applyShape(cursorId || activeId, true);
       setHalo(opts.halo || null, 'input');
-      const glideMs = reduced ? 0 : Math.max(0, Number(opts.glideMs || 0));
+      const rawGlide = reduced ? 0 : Math.max(0, Number(opts.glideMs || 0));
       const sx = curX, sy = curY, ex = Number(x), ey = Number(y);
-      if (glideMs <= 0 || Math.hypot(ex - sx, ey - sy) < 0.5) {{
+      const dist = Math.hypot(ex - sx, ey - sy);
+      if (document.hidden || rawGlide <= 0 || dist < 0.5) {{
         place(ex, ey, true);
-        return;
+        return true;
       }}
-      const t0 = performance.now();
+      const scaledMs = CFG.glideMinMs + (CFG.glideMaxMs - CFG.glideMinMs) * Math.min(1, dist / CFG.glideRefPx);
+      const durationMs = rawGlide >= 80 ? scaledMs : rawGlide;
+      const mySeq = ++glideSeq;
+      const timeoutMs = Math.min(CFG.hiddenTabTimeoutMaxMs, durationMs + CFG.hiddenTabTimeoutPadMs);
       return new Promise((resolve) => {{
-        function step(now) {{
-          const t = Math.min(1, (now - t0) / glideMs);
-          const ease = 1 - Math.pow(1 - t, 3);
-          const arc = Math.sin(t * Math.PI) * Math.min(14, Math.hypot(ex - sx, ey - sy) * 0.06);
-          place(sx + (ex - sx) * ease, sy + (ey - sy) * ease - arc, true);
-          if (t < 1) window.requestAnimationFrame(step); else {{ place(ex, ey, true); resolve(true); }}
-        }}
-        window.requestAnimationFrame(step);
+        let done = false;
+        let fallbackTimer = 0;
+        const finish = (snapToEnd) => {{
+          if (done) return;
+          done = true;
+          if (fallbackTimer) {{
+            clearTimeout(fallbackTimer);
+            fallbackTimer = 0;
+          }}
+          if (activeGlide && activeGlide.seq === mySeq) activeGlide = null;
+          if (snapToEnd) place(ex, ey, true);
+          resolve(Boolean(snapToEnd));
+        }};
+        fallbackTimer = setTimeout(() => finish(true), timeoutMs);
+        activeGlide = {{
+          sx, sy, ex, ey, dist, durationMs, elapsedMs: 0,
+          isLong: dist >= CFG.glideLongThresholdPx,
+          seq: mySeq, finish,
+        }};
+        scheduleTick();
       }});
     }},
     click(x, y, cursorId, opts = {{}}) {{
       if (!ensureMounted()) return;
+      clearErrorTimer();
+      cancelActiveGlide();
+      clearPulseTimers();
       lastOutcome = null;
       lastOutcomeReason = '';
-      clickCount += 1;
+      const n = Math.max(1, Math.min(3, Math.floor(Number(opts.clicks || 1)) || 1));
+      clickCount += n;
       applyShape(cursorId || activeId, true);
       place(x, y, true);
-      if (press) {{
-        if (pressTimer) {{
-          clearTimeout(pressTimer);
-          pressTimer = 0;
-        }}
-        if (pressAnim) {{
-          try {{ pressAnim.cancel(); }} catch (_e) {{}}
-          pressAnim = null;
-        }}
-        let animated = false;
-        if (typeof press.animate === 'function') {{
-          press.style.transform = 'scale(1) translateZ(0px)';
-          try {{
-            pressAnim = press.animate(
-              [
-                {{ transform: 'scale(0.90) translateZ(-6px)' }},
-                {{ transform: 'scale(1) translateZ(0px)' }},
-              ],
-              {{ duration: 130, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }}
-            );
-            pressAnim.onfinish = () => {{ pressAnim = null; }};
-            pressAnim.oncancel = () => {{ pressAnim = null; }};
-            animated = true;
-          }} catch (_e) {{}}
-        }}
-        if (!animated) {{
-          press.style.transform = 'scale(0.90) translateZ(-6px)';
-          pressTimer = setTimeout(() => {{
-            pressTimer = 0;
-            if (press) press.style.transform = 'scale(1) translateZ(0px)';
-          }}, 110);
-        }}
+      triggerPressPulse(x, y);
+      for (let i = 1; i < n; i++) {{
+        pulseTimers.push(setTimeout(() => triggerPressPulse(x, y), i * CFG.clickPulseGapMs));
       }}
-      spawnRipple(x, y, 'input');
     }},
     outcome(kind, opts = {{}}) {{
       if (!ensureMounted()) return;
+      clearErrorTimer();
       const k = (kind === 'verified' || kind === 'unverified' || kind === 'error') ? kind : 'unverified';
       lastOutcome = k;
       lastOutcomeReason = String(opts.reason || '');
@@ -771,7 +939,12 @@ def build_overlay_init_script() -> str:
       const oy = opts.y !== undefined && opts.y !== null ? Number(opts.y) : curY;
       place(ox, oy, true);
       if (k === 'error') {{
+        const returnTo = lastActionId || preBusyId || 'default';
         applyShape('not-allowed', true);
+        errorTimer = setTimeout(() => {{
+          errorTimer = 0;
+          if (!busy && activeId === 'not-allowed') applyShape(returnTo, true);
+        }}, CFG.errorResetMs);
       }}
       if (halo && halo.style.opacity === '1') {{
         const [edge, glow] = RING_TONES[k];
@@ -785,12 +958,48 @@ def build_overlay_init_script() -> str:
       const nextBusy = Boolean(flag);
       if (nextBusy === busy) return;
       busy = nextBusy;
+      clearBusyTimer();
       if (busy) {{
-        if (activeId !== 'progress' && activeId !== 'not-allowed') preBusyId = activeId;
-        applyShape('progress', true);
+        const armBusy = () => {{
+          busyTimer = setTimeout(() => {{
+            busyTimer = 0;
+            if (!busy) return;
+            if (activeGlide) {{
+              armBusy();
+              return;
+            }}
+            if (activeId !== 'progress' && activeId !== 'not-allowed') preBusyId = activeId;
+            applyShape('progress', true);
+          }}, CFG.busyDelayMs);
+        }};
+        armBusy();
       }} else if (activeId === 'progress') {{
         applyShape(preBusyId || 'default', true);
       }}
+    }},
+    setTakeoverGlow(flag) {{
+      if (!ensureMounted() || !glowEl) return false;
+      const next = Boolean(flag);
+      if (next === glowActive) return glowActive;
+      glowActive = next;
+      if (glowAnim) {{
+        try {{ glowAnim.cancel(); }} catch (_e) {{}}
+        glowAnim = null;
+      }}
+      if (glowActive) {{
+        glowEl.style.transition = `opacity ${{CFG.glowFadeInMs}}ms ease`;
+        glowEl.style.opacity = reduced ? '0.78' : '0.85';
+        if (!reduced && glowEl.animate) {{
+          glowAnim = glowEl.animate(
+            [{{opacity: 0.55}}, {{opacity: 0.90}}, {{opacity: 0.55}}],
+            {{duration: CFG.glowPulseMs, iterations: Infinity, easing: 'ease-in-out'}}
+          );
+        }}
+      }} else {{
+        glowEl.style.transition = `opacity ${{CFG.glowFadeOutMs}}ms ease`;
+        glowEl.style.opacity = '0';
+      }}
+      return glowActive;
     }},
     getState() {{
       const spec = SPECS[activeId] || SPECS.default;
@@ -816,6 +1025,7 @@ def build_overlay_init_script() -> str:
         rigTransform: rig ? rig.style.transform : '',
         shadowDx: dropShadow ? dropShadow.getAttribute('dx') : '',
         shadowDy: dropShadow ? dropShadow.getAttribute('dy') : '',
+        takeoverGlowActive: Boolean(glowActive),
       }};
     }},
   }};

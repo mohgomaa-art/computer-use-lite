@@ -16,13 +16,15 @@ import * as React from "react";
 import { FONTS, PALETTE, wrapText } from "../styles";
 import { FigureFrame, type LegendItem } from "./FigureFrame";
 
+export type ChartAccent = "cul" | "baseline" | "armA" | "armB" | "armC" | "armD" | "armE";
+
 export interface ComparisonBarRow {
   label: string;
   sublabel: string;
   value: number;
   formattedValue: string;
   detailLine: string;
-  accent: "cul" | "baseline";
+  accent: ChartAccent;
   ciRange?: [number, number];
 }
 
@@ -44,10 +46,15 @@ export interface HorizontalComparisonProps {
   legend: LegendItem[];
 }
 
-const CHART_LEFT = 244;
-const CHART_WIDTH = 446;
-const BAR_HEIGHT = 34;
-const ROW_STEP = 86;
+const ACCENT_COLORS: Record<ChartAccent, { bar: string; text: string }> = {
+  baseline: { bar: PALETTE.baseline, text: PALETTE.baselineDark },
+  cul: { bar: PALETTE.cul, text: PALETTE.culDark },
+  armA: { bar: "#64748B", text: "#334155" },
+  armB: { bar: "#D97706", text: "#92400E" },
+  armC: { bar: "#0E9F6E", text: "#065F46" },
+  armD: { bar: "#2563EB", text: "#1E40AF" },
+  armE: { bar: "#0D9488", text: "#115E59" },
+};
 
 export const HorizontalComparisonChart: React.FC<HorizontalComparisonProps> = ({
   figureNumber,
@@ -66,9 +73,25 @@ export const HorizontalComparisonChart: React.FC<HorizontalComparisonProps> = ({
   caveatText,
   legend,
 }) => {
-  const height = 492;
+  const isMulti = rows.length > 2;
+  const chartLeft = isMulti ? 252 : 244;
+  const chartWidth = isMulti ? 396 : 446;
+  const hasCi = rows.some((item) => Boolean(item.ciRange));
+  const rowStep = isMulti ? (hasCi ? 60 : 54) : 86;
+  const barH = hasCi ? (isMulti ? 19 : 24) : isMulti ? 26 : 34;
+  const topOffset = isMulti ? 10 : hasCi ? 13 : 16;
   const chartTop = 148;
-  const scaleX = (value: number) => Math.max(0, Math.min(CHART_WIDTH, (value / axisMax) * CHART_WIDTH));
+  const plotHeight = isMulti ? topOffset + rows.length * rowStep + 4 : 148;
+  const calloutY = chartTop + plotHeight + 28;
+  const calloutLines = calloutBadge ? wrapText(calloutBadge.text, 118, 2) : [];
+  const calloutH = calloutBadge ? (calloutLines.length > 1 ? 42 : 28) : 0;
+
+  const caveatLineCount = wrapText(`Limits: ${caveatText}`, 128, 2).length;
+  const methodLineCount = wrapText(`Methodology: ${methodologyNote}`, 128, 2).length;
+  const footerHeight = 32 + caveatLineCount * 15 + methodLineCount * 15 + 18;
+  const height = isMulti ? calloutY + (calloutBadge ? calloutH + 14 : 8) + footerHeight : 492;
+
+  const scaleX = (value: number) => Math.max(0, Math.min(chartWidth, (value / axisMax) * chartWidth));
 
   const calloutAccent =
     calloutBadge?.tone === "warn"
@@ -92,27 +115,27 @@ export const HorizontalComparisonChart: React.FC<HorizontalComparisonProps> = ({
       height={height}
     >
       {/* Direction cue */}
-      <text x={CHART_LEFT} y={136} fill={PALETTE.textMuted} fontSize={11.5} fontFamily={FONTS.mono}>
+      <text x={chartLeft} y={136} fill={PALETTE.textMuted} fontSize={11.5} fontFamily={FONTS.mono}>
         {directionCue}
       </text>
 
       {/* Vertical gridlines & clean baseline axis */}
       {ticks.map((tick) => {
-        const x = CHART_LEFT + scaleX(tick);
+        const x = chartLeft + scaleX(tick);
         return (
           <g key={tick}>
             <line
               x1={x}
               y1={chartTop}
               x2={x}
-              y2={chartTop + 148}
+              y2={chartTop + plotHeight}
               stroke={PALETTE.rule}
               strokeDasharray={tick === 0 ? undefined : "3 3"}
               strokeWidth={1}
             />
             <text
               x={x}
-              y={chartTop + 166}
+              y={chartTop + plotHeight + 17}
               textAnchor="middle"
               fill={PALETTE.textMuted}
               fontFamily={FONTS.mono}
@@ -124,122 +147,113 @@ export const HorizontalComparisonChart: React.FC<HorizontalComparisonProps> = ({
         );
       })}
       <line
-        x1={CHART_LEFT}
-        y1={chartTop + 148}
-        x2={CHART_LEFT + CHART_WIDTH}
-        y2={chartTop + 148}
+        x1={chartLeft}
+        y1={chartTop + plotHeight}
+        x2={chartLeft + chartWidth}
+        y2={chartTop + plotHeight}
         stroke={PALETTE.axis}
         strokeWidth={1}
       />
 
       {/* Horizontal comparison bars */}
-      {(() => {
-        const hasCi = rows.some((item) => Boolean(item.ciRange));
-        const barH = hasCi ? 24 : BAR_HEIGHT;
-        const topOffset = hasCi ? 13 : 16;
-        return rows.map((row, idx) => {
-          const y = chartTop + topOffset + idx * ROW_STEP;
-          const barW = Math.max(4, scaleX(row.value));
-          const isCul = row.accent === "cul";
-          const barFill = isCul ? PALETTE.cul : PALETTE.baseline;
-          const valFill = isCul ? PALETTE.culDark : PALETTE.text;
-          const labelY = y + (hasCi ? 14 : 15);
-          const subY = y + (hasCi ? 32 : 33);
-          const ciY = y + barH + 11;
+      {rows.map((row, idx) => {
+        const y = chartTop + topOffset + idx * rowStep;
+        const barW = Math.max(4, scaleX(row.value));
+        const paletteEntry = ACCENT_COLORS[row.accent];
+        const barFill = paletteEntry.bar;
+        const valFill = paletteEntry.text;
+        const labelY = y + (isMulti ? 11 : hasCi ? 14 : 15);
+        const subY = y + (isMulti ? 26 : hasCi ? 32 : 33);
+        const ciY = y + barH + (isMulti ? 8 : 11);
 
-          return (
-            <g key={row.label}>
-              <text x={42} y={labelY} fill={PALETTE.text} fontSize={14} fontWeight={700}>
-                {row.label}
-              </text>
-              <text x={42} y={subY} fill={PALETTE.textMuted} fontSize={11.5} fontFamily={FONTS.mono}>
-                {row.sublabel}
-              </text>
-
-              {/* Light track & clean flat bar */}
-              <rect x={CHART_LEFT} y={y} width={CHART_WIDTH} height={barH} rx={2.5} fill={PALETTE.surfaceSubtle} />
-              <rect x={CHART_LEFT} y={y} width={barW} height={barH} rx={2.5} fill={barFill} />
-
-              {/* Dedicated 95% Wilson CI track below the bar (avoids bar-corner overlap) */}
-              {row.ciRange && (
-                <g>
-                  <line
-                    x1={CHART_LEFT + scaleX(row.ciRange[0])}
-                    y1={ciY}
-                    x2={CHART_LEFT + scaleX(row.ciRange[1])}
-                    y2={ciY}
-                    stroke={PALETTE.text}
-                    strokeWidth={1.6}
-                  />
-                  <line
-                    x1={CHART_LEFT + scaleX(row.ciRange[0])}
-                    y1={ciY - 4}
-                    x2={CHART_LEFT + scaleX(row.ciRange[0])}
-                    y2={ciY + 4}
-                    stroke={PALETTE.text}
-                    strokeWidth={1.6}
-                  />
-                  <line
-                    x1={CHART_LEFT + scaleX(row.ciRange[1])}
-                    y1={ciY - 4}
-                    x2={CHART_LEFT + scaleX(row.ciRange[1])}
-                    y2={ciY + 4}
-                    stroke={PALETTE.text}
-                    strokeWidth={1.6}
-                  />
-                  <circle
-                    cx={CHART_LEFT + scaleX(row.value)}
-                    cy={ciY}
-                    r={2.8}
-                    fill={barFill}
-                    stroke={PALETTE.text}
-                    strokeWidth={1.2}
-                  />
-                </g>
-              )}
-
-              {/* Direct value labels */}
-              <text
-                x={CHART_LEFT + CHART_WIDTH + 16}
-                y={labelY}
-                fill={valFill}
-                fontFamily={FONTS.mono}
-                fontSize={14.5}
-                fontWeight={700}
-              >
-                {row.formattedValue}
-              </text>
-              <text x={CHART_LEFT + CHART_WIDTH + 16} y={subY} fill={PALETTE.textSecondary} fontSize={11.2}>
-                {row.detailLine}
-              </text>
-            </g>
-          );
-        });
-      })()}
-
-      {/* Understated left-accent callout strip */}
-      {calloutBadge && (() => {
-        const lines = wrapText(calloutBadge.text, 118, 2);
-        const boxH = lines.length > 1 ? 42 : 28;
         return (
-          <g transform="translate(38, 328)">
-            <rect x={0} y={0} width={884} height={boxH} rx={4} fill={calloutAccent.bg} />
-            <rect x={0} y={0} width={3} height={boxH} rx={1.5} fill={calloutAccent.bar} />
-            {lines.map((ln, idx) => (
-              <text
-                key={ln}
-                x={14}
-                y={lines.length > 1 ? 17 + idx * 16 : 18}
-                fill={calloutAccent.text}
-                fontSize={11.8}
-                fontWeight={600}
-              >
-                {ln}
-              </text>
-            ))}
+          <g key={`${row.label}-${row.sublabel}`}>
+            <text x={36} y={labelY} fill={PALETTE.text} fontSize={isMulti ? 13 : 14} fontWeight={700}>
+              {row.label}
+            </text>
+            <text x={36} y={subY} fill={PALETTE.textMuted} fontSize={isMulti ? 10.6 : 11.5} fontFamily={FONTS.mono}>
+              {row.sublabel}
+            </text>
+
+            {/* Light track & clean flat bar */}
+            <rect x={chartLeft} y={y} width={chartWidth} height={barH} rx={2.5} fill={PALETTE.surfaceSubtle} />
+            <rect x={chartLeft} y={y} width={barW} height={barH} rx={2.5} fill={barFill} />
+
+            {/* Dedicated 95% Wilson CI track below the bar */}
+            {row.ciRange && (
+              <g>
+                <line
+                  x1={chartLeft + scaleX(row.ciRange[0])}
+                  y1={ciY}
+                  x2={chartLeft + scaleX(row.ciRange[1])}
+                  y2={ciY}
+                  stroke={PALETTE.text}
+                  strokeWidth={1.5}
+                />
+                <line
+                  x1={chartLeft + scaleX(row.ciRange[0])}
+                  y1={ciY - 3.5}
+                  x2={chartLeft + scaleX(row.ciRange[0])}
+                  y2={ciY + 3.5}
+                  stroke={PALETTE.text}
+                  strokeWidth={1.5}
+                />
+                <line
+                  x1={chartLeft + scaleX(row.ciRange[1])}
+                  y1={ciY - 3.5}
+                  x2={chartLeft + scaleX(row.ciRange[1])}
+                  y2={ciY + 3.5}
+                  stroke={PALETTE.text}
+                  strokeWidth={1.5}
+                />
+                <circle
+                  cx={chartLeft + scaleX(row.value)}
+                  cy={ciY}
+                  r={2.5}
+                  fill={barFill}
+                  stroke={PALETTE.text}
+                  strokeWidth={1.1}
+                />
+              </g>
+            )}
+
+            {/* Direct value labels */}
+            <text
+              x={chartLeft + chartWidth + 14}
+              y={labelY}
+              fill={valFill}
+              fontFamily={FONTS.mono}
+              fontSize={isMulti ? 13 : 14.5}
+              fontWeight={700}
+            >
+              {row.formattedValue}
+            </text>
+            <text x={chartLeft + chartWidth + 14} y={subY} fill={PALETTE.textSecondary} fontSize={isMulti ? 10.6 : 11.2}>
+              {row.detailLine}
+            </text>
           </g>
         );
-      })()}
+      })}
+
+      {/* Understated left-accent callout strip */}
+      {calloutBadge && (
+        <g transform={`translate(38, ${calloutY})`}>
+          <rect x={0} y={0} width={884} height={calloutH} rx={4} fill={calloutAccent.bg} />
+          <rect x={0} y={0} width={3} height={calloutH} rx={1.5} fill={calloutAccent.bar} />
+          {calloutLines.map((ln, idx) => (
+            <text
+              key={ln}
+              x={14}
+              y={calloutLines.length > 1 ? 17 + idx * 16 : 18}
+              fill={calloutAccent.text}
+              fontSize={11.5}
+              fontWeight={600}
+            >
+              {ln}
+            </text>
+          ))}
+        </g>
+      )}
     </FigureFrame>
   );
 };
