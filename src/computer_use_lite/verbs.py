@@ -78,6 +78,54 @@ def _is_sensitive_password_target(rec: dict[str, Any]) -> bool:
     return state.is_sensitive_name(f"{rec.get('name', '')} {rec.get('hint', '')}")
 
 
+def _trace_verb_step(
+    manager: Any,
+    session_id: str,
+    rec: dict[str, Any] | None,
+    *,
+    action: str,
+    value: Any = None,
+    secret_ref: str | None = None,
+    is_secret: bool = False,
+    clear: bool = True,
+    confirm: bool = False,
+    intent: str | None = None,
+    key: str | None = None,
+) -> None:
+    if not getattr(manager, "_replay_enabled", False) or not hasattr(manager, "_record_replay_trace_step"):
+        return
+    if action == "press_key":
+        manager._record_replay_trace_step(
+            session_id,
+            {"action": "press_key", "key": key, "confirm": bool(confirm), "intent": intent},
+        )
+        return
+    if not rec:
+        return
+    manager._record_replay_trace_step(
+        session_id,
+        {
+            "action": action,
+            "target": {
+                "role": rec.get("role") or "",
+                "name": rec.get("name") or "",
+                "frame_scope": rec.get("frame_scope") or "",
+            },
+            "value": None if (is_secret or secret_ref) else value,
+            "secret_ref": secret_ref,
+            "is_secret": bool(
+                is_secret
+                or secret_ref
+                or rec.get("is_password")
+                or state.is_sensitive_name(rec.get("name"))
+            ),
+            "clear": bool(clear),
+            "confirm": bool(confirm),
+            "intent": intent,
+        },
+    )
+
+
 async def login(
     manager: Any,
     *,
@@ -112,6 +160,11 @@ async def login(
         if not is_secret or resolved_secret is None:
             raise ValueError(f"Failed to resolve secret reference {credential_ref!r}.")
 
+        track = bool(getattr(manager, "_replay_enabled", False))
+        user_rec = dict(api.resolver.get(username_element_id)) if (track and username_element_id) else None
+        pw_snap = dict(pw_rec)
+        sub_rec = dict(api.resolver.get(submit_element_id)) if track else None
+
         before_url = _session_url(sess)
         cur_rev = api.resolver.revision
         if username_element_id and username is not None:
@@ -120,6 +173,15 @@ async def login(
                 "type",
                 value=username,
                 revision=cur_rev,
+                clear=clear,
+                intent=intent or "login username",
+            )
+            _trace_verb_step(
+                manager,
+                worker.session_id,
+                user_rec,
+                action="type",
+                value=username,
                 clear=clear,
                 intent=intent or "login username",
             )
@@ -133,11 +195,28 @@ async def login(
             intent=intent or "login credential",
             is_secret=True,
         )
+        _trace_verb_step(
+            manager,
+            worker.session_id,
+            pw_snap,
+            action="type",
+            secret_ref=credential_ref,
+            is_secret=True,
+            clear=clear,
+            intent=intent or "login credential",
+        )
         cur_rev = p_res["revision"]
         s_res = api.execute_action(
             submit_element_id,
             "click",
             revision=cur_rev,
+            intent=intent or "login submit",
+        )
+        _trace_verb_step(
+            manager,
+            worker.session_id,
+            sub_rec,
+            action="click",
             intent=intent or "login submit",
         )
         after_url = _session_url(sess)
@@ -184,12 +263,24 @@ async def search(
     worker = manager._resolve_worker(session_id, tool_name="verbs.search")
 
     def op(sess, api) -> dict[str, Any]:
+        track = bool(getattr(manager, "_replay_enabled", False))
+        in_rec = dict(api.resolver.get(input_element_id)) if track else None
+        sub_rec = dict(api.resolver.get(submit_element_id)) if (track and submit_element_id) else None
         before_url = _session_url(sess)
         t_res = api.execute_action(
             input_element_id,
             "type",
             value=query,
             revision=api.resolver.revision,
+            clear=clear,
+            intent=intent or "search query",
+        )
+        _trace_verb_step(
+            manager,
+            worker.session_id,
+            in_rec,
+            action="type",
+            value=query,
             clear=clear,
             intent=intent or "search query",
         )
@@ -200,11 +291,19 @@ async def search(
                 revision=t_res["revision"],
                 intent=intent or "search submit",
             )
+            _trace_verb_step(
+                manager,
+                worker.session_id,
+                sub_rec,
+                action="click",
+                intent=intent or "search submit",
+            )
             final_rev = s_res["revision"]
             sub_verified = bool(s_res.get("verified"))
         elif press_enter:
             sess.press_key("Enter")
             final_rev = api.invalidate_revision("verb:search:enter", detail=f"len={len(query)}", intent=intent)
+            _trace_verb_step(manager, worker.session_id, None, action="press_key", key="Enter", intent=intent)
             sub_verified = True
         else:
             final_rev = t_res["revision"]
@@ -264,6 +363,7 @@ async def prepare_checkout(
                 "element_id": eid.strip(),
                 "action": act_name,
                 "value": rval,
+                "secret_ref": step.get("secret_ref"),
                 "_is_secret": is_sec,
                 "clear": bool(step.get("clear", True)),
                 "intent": step.get("intent") if step.get("intent") is not None else (intent or "prepare_checkout"),
@@ -288,9 +388,11 @@ async def prepare_checkout(
                     f"({state.sanitize_ui_text(rec.get('name'), max_len=40)!r}); use review_checkout() -> submit_order()."
                 )
 
+        track = bool(getattr(manager, "_replay_enabled", False))
         results: list[dict[str, Any]] = []
         cur_rev = api.resolver.revision
         for step in resolved_steps:
+            step_rec = dict(api.resolver.get(step["element_id"])) if track else None
             res = api.execute_action(
                 step["element_id"],
                 step["action"],
@@ -300,6 +402,17 @@ async def prepare_checkout(
                 intent=step["intent"],
                 confirm=False,
                 is_secret=step["_is_secret"],
+            )
+            _trace_verb_step(
+                manager,
+                worker.session_id,
+                step_rec,
+                action=step["action"],
+                value=step["value"],
+                secret_ref=step.get("secret_ref"),
+                is_secret=step["_is_secret"],
+                clear=step["clear"],
+                intent=step["intent"],
             )
             cur_rev = res["revision"]
             results.append(res)
@@ -501,6 +614,14 @@ async def submit_order(
             revision=cur_rev,
             intent=intent or "submit_order",
             confirm=True,
+        )
+        _trace_verb_step(
+            manager,
+            worker.session_id,
+            fresh_rec,
+            action="click",
+            confirm=True,
+            intent=intent or "submit_order",
         )
         out = {
             "ok": True,

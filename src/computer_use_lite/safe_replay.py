@@ -594,6 +594,14 @@ def replay_workflow_sync(
                     "discovery": disc,
                 }
             results.append(step_res)
+            if act == "click":
+                pg = getattr(sess, "page", None)
+                if pg is not None:
+                    try:
+                        pg.wait_for_timeout(40)
+                        pg.wait_for_load_state("domcontentloaded", timeout=1500)
+                    except Exception:
+                        pass
 
         elif act == "scroll":
             pol = safety_policy.enforce_action_policy("scroll", intent=step_intent)
