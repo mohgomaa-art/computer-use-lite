@@ -1,6 +1,6 @@
 # Computer Use Lite MCP Tool Reference
 
-Reference schema and runtime guardrails for `computer_use_lite.supervisor` (`computer-use-lite-mcp-supervised`, `18` default tools, default Windows MCP installer mode) and `computer_use_lite.mcp_server` (`computer-use-lite-mcp`, `17` default core tools). Optional env flags expose `CUL_EXPOSE_LEGACY_DISCOVER=1` (`+1` `discover`), `CUL_ENABLE_VERBS=1` (`+5` parameterized workflow verbs), and `CUL_ENABLE_REPLAY=1` (`+1` `replay_memory`). All defaults, clamps, and behaviors trace directly to inspected server code (`v0.2.0a0+`).
+Reference schema and runtime guardrails for `computer_use_lite.supervisor` (`computer-use-lite-mcp-supervised`, `18` default tools, default Windows MCP installer mode) and `computer_use_lite.mcp_server` (`computer-use-lite-mcp`, `17` default core tools). Optional env flags expose `CUL_EXPOSE_LEGACY_DISCOVER=1` (`+1` `discover`), `CUL_ENABLE_VERBS=1` (`+5` parameterized workflow verbs), `CUL_ENABLE_REPLAY=1` (`+1` `replay_memory`), `CUL_ENABLE_JS_QUERY=1` (`+1` `js_query`, opt-in, audited, not policy-proof), `CUL_ENABLE_RUN_JS=1` (`+1` `run_js`, opt-in, audited, not policy-proof), and `CUL_ENABLE_CRAWLER=1` (internal read-only passive crawler hints, zero new tools). All defaults, clamps, and behaviors trace directly to inspected server code (`v0.2.0a0+`).
 
 ---
 
@@ -60,6 +60,15 @@ Reference schema and runtime guardrails for `computer_use_lite.supervisor` (`com
 | :--- | :--- | :--- |
 | `replay_memory` | `action: "list" \| "delete" \| "clear" \| "replay" \| "save" = "list"`, `workflow_key: str \| None = None`, `entry_id: str \| None = None`, `origin: str \| None = None`, `session_id: str \| None = None`, `confirm_step_index: int \| None = None`, `confirm: bool = False`, `intent: str \| None = None` | Registered statically at startup only when `CUL_ENABLE_REPLAY=1`. Strictly scoped by normalized `origin`, keyed by semantic `(role, name, frame_scope)` targets (zero CSS/XPath), redacts secrets (`secret://` ref only), executes every step through `SafetyPolicy` + hash-chained audit (`replay=True`), never stores or replays `confirm=True` (pauses cleanly at irreversible steps with `confirmation_required=true` + refreshed `REV:N`), and falls back on semantic drift (`replay_fallback`). Store location overrides via `CUL_REPLAY_STORE_PATH`. |
 
+### Optional Gated JS Tools (`CUL_ENABLE_JS_QUERY=1` / `CUL_ENABLE_RUN_JS=1` — opt-in, audited, not policy-proof)
+
+> Both tiers are default **OFF**, hidden from the default `17`-tool manifest (`22` with `CUL_ENABLE_VERBS=1`), registered only at server startup (no mid-session drift), and **opt-in, audited, not policy-proof** — `SafetyPolicy` gates execution and logs operations, it cannot mathematically prove arbitrary JS safe against every host/page gadget.
+
+| Tool | Schema Parameters & Defaults | Safety & Audit Contract |
+| :--- | :--- | :--- |
+| `js_query` (`CUL_ENABLE_JS_QUERY=1`) | `code: str`, `session_id: str \| None = None`, `intent: str \| None = None` | Tier 1 read-only DOM/property query. Fails closed on static check (assignments, `fetch`/`XHR`, `dispatchEvent`, `click`/`submit`, DOM/storage/navigation mutations, `eval`/`Function`, bracket escapes, async promises) AND runtime prototype/`MutationObserver` backstop guard. Passes `SafetyPolicy` (`tier="read"`), scrubs password values, and logs `session_id`, `operation_id`, `code_sha256`, `classification`, and redacted result hash to `CUL_AUDIT_LOG_PATH`. |
+| `run_js` (`CUL_ENABLE_RUN_JS=1`) | `code: str`, `session_id: str \| None = None`, `confirm: bool = False`, `intent: str \| None = None` | Tier 2 arbitrary page-context JS execution. Passes `SafetyPolicy` on every call; when static check cannot prove snippet read-only, gates on `confirm=True` (`PermissionDenied` with `confirmation_required=true`) and bumps UI revision. Audit log records `session_id`, `operation_id`, `code_sha256`, `classification`, and redacted result summary — never raw code secrets or password/user data. |
+
 ---
 
 ## Error JSON Contract
@@ -100,5 +109,7 @@ Failed tool calls return `CallToolResult(isError=True)` with JSON in `content[0]
    - `MAX_SESSIONS = 16`, idle session reaping via `CUL_SESSION_IDLE_TTL_S` (default `1800`s when at capacity), and `MAX_INLINE_BLIND_IMAGES = 4`.
 5. **Unified Observation Integrity & Conservative Pre-Parsing (`observation.py`)**:
    - `Api.discover_interactables()` composes unified full-catalog elements + read-only sonar signals (`alerts`, `validation_errors`, emitted only when present) + monotonic hash-chained integrity records (`obs_seq`, `obs_hash`, `prev_obs_hash`, `page_state_hash`, compact `OBS:<seq>:<hash8>` header tag) logged into `TaskState` (`verify_observation_chain`), while `prune_page_text` / `filter_catalog_elements` drop decorative/hidden/zero-size noise without stripping confirmations, errors, totals, or alerts.
-6. **Full Privacy Redaction**:
+6. **Passive Read-Only Crawler (`passive_crawler.py`, opt-in via `CUL_ENABLE_CRAWLER=1`, default OFF)**:
+   - Internal runtime prefetcher (no new MCP tool) performing cookie-less HTTP GET/HTML inspection only; enforces same-origin, explicit allowlists (`CUL_CRAWLER_ALLOWLIST`), GET mutation/auth blocks (`logout`/`delete`/`checkout`/`payment`/`?do=`/`?action=*`), `SafetyPolicy` + `passive_prefetch` audit logging, and hard depth/rate/concurrency/byte bounds; feeds non-navigating `LIKELY_NEXT` hints into `observation`.
+7. **Full Privacy Redaction**:
    - `inspect()` emits `"[REDACTED]"` on password/sensitive controls; `desktop_uia.signature(..., is_secret=True)` and `TaskState.record_action()` key secret hashes with `_EPHEMERAL_HMAC_KEY` (`hmac:<hex>`) rather than unsalted hashes or plaintext.
