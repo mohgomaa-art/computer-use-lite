@@ -15,25 +15,27 @@
 """Thread-safe, per-session isolated worker manager for Computer Use Lite MCP."""
 import asyncio
 import atexit
-import collections
-from concurrent.futures import Future
 import ctypes
 from ctypes import wintypes
 import hashlib
-import ipaddress
 import os
 from pathlib import Path
-import socket
 import sys
-import tempfile
 import threading
 import time
-from urllib.parse import urlparse
 
 from . import safety_policy, snapshot, state
 from .api import Api
 from .browser_cdp import BrowserSession
+from .network_policy import _NAT64_NETWORKS, _is_disallowed_ip, validate_navigation_url
 from .secrets_store import SecretStore
+from .session_worker import (
+    _STOP,
+    AmbiguousSessionError,
+    SessionLimitError,
+    SessionNotFoundError,
+    _SessionWorker,
+)
 from .takeover_guard import CursorCoordinator
 
 DesktopSession = None
@@ -50,283 +52,6 @@ def _resolve_desktop_attr(local_val, attr_name: str):
 
 MAX_SESSIONS = 16
 MAX_INLINE_BLIND_IMAGES = 4
-_DEFAULT_ALLOWED_SCHEMES = frozenset({"http", "https"})
-_STOP = object()
-
-
-class SessionNotFoundError(KeyError):
-    """Raised when a caller references an unknown or closed session_id."""
-
-
-class SessionLimitError(RuntimeError):
-    """Raised when active MCP sessions hit MAX_SESSIONS."""
-
-
-_NAT64_NETWORKS = (
-    ipaddress.IPv6Network("64:ff9b::/96"),
-    ipaddress.IPv6Network("64:ff9b:1::/48"),
-)
-
-
-def _is_disallowed_ip(ip_obj) -> bool:
-    if isinstance(ip_obj, ipaddress.IPv6Address):
-        if ip_obj.ipv4_mapped is not None and _is_disallowed_ip(ip_obj.ipv4_mapped):
-            return True
-        if ip_obj.sixtofour is not None and _is_disallowed_ip(ip_obj.sixtofour):
-            return True
-        if ip_obj.teredo is not None:
-            srv_ip, client_ip = ip_obj.teredo
-            if _is_disallowed_ip(srv_ip) or _is_disallowed_ip(client_ip):
-                return True
-        if any(ip_obj in net for net in _NAT64_NETWORKS):
-            embedded = ipaddress.IPv4Address(int(ip_obj) & 0xFFFFFFFF)
-            if _is_disallowed_ip(embedded):
-                return True
-    return bool(
-        ip_obj.is_private
-        or ip_obj.is_loopback
-        or ip_obj.is_link_local
-        or ip_obj.is_multicast
-        or ip_obj.is_reserved
-        or ip_obj.is_unspecified
-        or not ip_obj.is_global
-    )
-
-
-def validate_navigation_url(url: str) -> str:
-    """Validate target URL against scheme & IP/DNS SSRF policy before Chromium connects.
-
-    Note: pre-connection URL/redirect checks do not guarantee OS-level DNS-rebinding
-    TOCTOU immunity between Python resolution and Chromium's socket connection.
-    """
-    from urllib.parse import unquote
-    if not isinstance(url, str) or not url.strip():
-        raise ValueError("URL must be a non-empty string")
-    cleaned = url.strip()
-    if len(cleaned) > 4096 or any(ord(c) < 32 for c in cleaned):
-        raise ValueError("URL contains control characters or exceeds length limit")
-    parsed = urlparse(cleaned)
-    scheme = (parsed.scheme or "").lower()
-    if scheme == "file":
-        if os.environ.get("CUL_MCP_ALLOW_FILE_URLS") == "1":
-            file_host = unquote((parsed.hostname or "").strip()).lower()
-            if file_host not in ("", "localhost"):
-                raise PermissionError(
-                    f"Blocked remote file/UNC host {file_host!r} (SMB credential leak risk)."
-                )
-            return cleaned
-        raise PermissionError(
-            "Blocked URL scheme 'file': only http:// and https:// URLs are permitted "
-            "(set CUL_MCP_ALLOW_FILE_URLS=1 to allow local files)."
-        )
-    if scheme not in _DEFAULT_ALLOWED_SCHEMES:
-        raise PermissionError(
-            f"Blocked URL scheme {scheme!r}: only http:// and https:// URLs are permitted."
-        )
-    if not parsed.netloc or not parsed.hostname:
-        raise ValueError(f"URL is missing host/netloc: {cleaned!r}")
-
-    if os.environ.get("CUL_MCP_ALLOW_PRIVATE_URLS") != "1":
-        raw_host = unquote(parsed.hostname).strip().rstrip(".").lower()
-        host = raw_host.split("%", 1)[0]
-        if not host:
-            raise ValueError(f"URL is missing host/netloc: {cleaned!r}")
-        if (
-            host == "localhost"
-            or host.endswith(".localhost")
-            or host.endswith(".local")
-            or host == "metadata.google.internal"
-        ):
-            raise PermissionError(
-                f"Blocked loopback/local navigation host {host!r} "
-                "(set CUL_MCP_ALLOW_PRIVATE_URLS=1 to allow private URLs)."
-            )
-        ip_literal = None
-        try:
-            ip_literal = ipaddress.ip_address(host)
-        except ValueError:
-            if hasattr(socket, "inet_aton"):
-                try:
-                    ip_literal = ipaddress.IPv4Address(socket.inet_aton(host))
-                except OSError:
-                    ip_literal = None
-        if ip_literal is not None:
-            if _is_disallowed_ip(ip_literal):
-                raise PermissionError(
-                    f"Blocked private/loopback/link-local IP {str(ip_literal)!r} "
-                    "(set CUL_MCP_ALLOW_PRIVATE_URLS=1 to allow private URLs)."
-                )
-        else:
-            try:
-                infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-            except socket.gaierror as exc:
-                raise PermissionError(
-                    f"Blocked navigation to unresolved host {host!r}: DNS lookup failed ({exc}); "
-                    "fail-closed SSRF protection (set CUL_MCP_ALLOW_PRIVATE_URLS=1 to override)."
-                ) from exc
-            if not infos:
-                raise PermissionError(
-                    f"Blocked navigation to unresolved host {host!r}: DNS returned no addresses; "
-                    "fail-closed SSRF protection (set CUL_MCP_ALLOW_PRIVATE_URLS=1 to override)."
-                )
-            for _fam, _type, _proto, _canon, sockaddr in infos:
-                addr_str = sockaddr[0].split("%", 1)[0]
-                try:
-                    resolved_ip = ipaddress.ip_address(addr_str)
-                except ValueError:
-                    continue
-                if _is_disallowed_ip(resolved_ip):
-                    raise PermissionError(
-                        f"Blocked resolved private/loopback/link-local host {host!r} -> {addr_str!r} "
-                        "(set CUL_MCP_ALLOW_PRIVATE_URLS=1 to allow private URLs)."
-                    )
-    safety_policy.validate_allowed_domain(cleaned)
-    return cleaned
-
-
-class _SessionWorker:
-    """Single-thread FIFO executor pinning one Session + Api pair to a dedicated OS thread."""
-
-    def __init__(self, session_id: str, kind: str, target_summary: str, factory):
-        self.session_id = session_id
-        self.kind = kind
-        self.target_summary = target_summary
-        self.tab_count = 1 if kind == "browser" else 0
-        self.active_tab_index = 0
-        self.last_image_hashes: list[tuple[tuple, str]] | None = None
-        self.created_at = time.time()
-        self.last_used_at = time.monotonic()
-        self._tmp_dir = tempfile.TemporaryDirectory(prefix=f"cul_mcp_{session_id}_")
-        root = Path(self._tmp_dir.name)
-        self._state_path = root / "task_state.json"
-        self._crops_dir = root / "crops"
-        self._crops_dir.mkdir(parents=True, exist_ok=True)
-
-        self._cv = threading.Condition()
-        self._queue: collections.deque[tuple[object, Future | None]] = collections.deque()
-        self._stop_flag = False
-        self._closed = False
-        self._init_done = threading.Event()
-        self._init_err: BaseException | None = None
-        self._session = None
-        self._api: Api | None = None
-
-        self._thread = threading.Thread(
-            target=self._run,
-            args=(factory,),
-            name=f"cul-mcp-{session_id}",
-            daemon=True,
-        )
-        self._thread.start()
-        if not self._init_done.wait(timeout=70.0):
-            self.close(timeout=2.0)
-            raise TimeoutError(f"Session {session_id} timed out during initialization")
-        if self._init_err is not None:
-            self.close(timeout=2.0)
-            raise self._init_err
-
-    def _run(self, factory) -> None:
-        try:
-            self._session = factory()
-            self._api = Api(
-                self._session,
-                state_path=self._state_path,
-                crops_dir=self._crops_dir,
-                state_fsync=False,
-            )
-        except BaseException as exc:  # noqa: BLE001
-            self._init_err = exc
-            self._closed = True
-            self._init_done.set()
-            self._cleanup_resources()
-            return
-
-        self._init_done.set()
-        try:
-            while True:
-                with self._cv:
-                    while not self._queue and not self._stop_flag:
-                        self._cv.wait()
-                    if self._stop_flag and not self._queue:
-                        break
-                    fn, fut = self._queue.popleft()
-                if fn is _STOP:
-                    if fut is not None and not fut.done():
-                        fut.set_result(None)
-                    break
-                assert fut is not None
-                if fut.set_running_or_notify_cancel():
-                    try:
-                        res = fn(self._session, self._api)
-                    except BaseException as exc:  # noqa: BLE001
-                        fut.set_exception(exc)
-                    else:
-                        fut.set_result(res)
-        finally:
-            self._cleanup_resources()
-
-    def _cleanup_resources(self) -> None:
-        self._closed = True
-        sess = self._session
-        self._session = None
-        self._api = None
-        if sess is not None:
-            try:
-                sess.close()
-            except Exception:
-                pass
-        try:
-            self._tmp_dir.cleanup()
-        except Exception:
-            pass
-
-    def touch(self) -> None:
-        self.last_used_at = time.monotonic()
-
-    def submit_future(self, fn) -> Future:
-        self.touch()
-        fut: Future = Future()
-        with self._cv:
-            if self._closed or self._stop_flag:
-                raise SessionNotFoundError(f"Session {self.session_id!r} is closed")
-            self._queue.append((fn, fut))
-            self._cv.notify_all()
-        return fut
-
-    async def call(self, fn, timeout: float = 45.0):
-        fut = self.submit_future(fn)
-        return await asyncio.wait_for(asyncio.wrap_future(fut), timeout=timeout)
-
-    def metadata(self) -> dict:
-        api = self._api
-        meta = {
-            "session_id": self.session_id,
-            "kind": self.kind,
-            "target": self.target_summary,
-            "revision": api.resolver.revision if api is not None else 0,
-            "elements": len(api.resolver.records) if api is not None else 0,
-            "blind_regions": len(api.regions) if api is not None else 0,
-            "idle_s": round(max(0.0, time.monotonic() - self.last_used_at), 1),
-        }
-        if self.kind == "browser":
-            meta["tab_count"] = self.tab_count
-            meta["active_tab_index"] = self.active_tab_index
-        return meta
-
-    def close(self, timeout: float = 5.0) -> None:
-        with self._cv:
-            if self._stop_flag and self._closed:
-                return
-            self._stop_flag = True
-            self._closed = True
-            while self._queue:
-                _, pending = self._queue.popleft()
-                if pending is not None and not pending.done():
-                    pending.set_exception(SessionNotFoundError(f"Session {self.session_id!r} closed"))
-            self._queue.append((_STOP, None))
-            self._cv.notify_all()
-        if self._thread.is_alive() and threading.current_thread() is not self._thread:
-            self._thread.join(timeout=timeout)
 
 
 class SessionManager:
@@ -565,6 +290,29 @@ class SessionManager:
                 payload["opened_tab"] = new_tabs[-1]
         except Exception:
             pass
+
+    def _finalize_action(
+        self,
+        worker: _SessionWorker,
+        sess,
+        api: Api,
+        res: dict,
+        *,
+        auto_discover: bool = False,
+        attach_delta: bool = True,
+        sync_target: bool = True,
+        pass_worker_to_discover: bool = True,
+    ) -> dict:
+        if attach_delta:
+            self._attach_tab_delta(res, sess)
+        if sync_target:
+            self._sync_browser_target(worker, sess)
+        if auto_discover:
+            res["discovery"] = self._discover_inside_worker(
+                api,
+                worker=worker if pass_worker_to_discover else None,
+            )
+        return res
 
     # -- lifecycle tools -------------------------------------------------------
     async def open_browser(
@@ -906,11 +654,7 @@ class SessionManager:
                 confirm=confirm,
                 is_secret=is_secret,
             )
-            self._attach_tab_delta(res, sess)
-            self._sync_browser_target(worker, sess)
-            if auto_discover:
-                res["discovery"] = self._discover_inside_worker(api, worker=worker)
-            return res
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
         return await worker.call(op, timeout=30.0)
 
@@ -1022,11 +766,7 @@ class SessionManager:
                 "results": results,
                 "revision": api.resolver.revision,
             }
-            self._attach_tab_delta(payload, sess)
-            self._sync_browser_target(worker, sess)
-            if auto_discover:
-                payload["discovery"] = self._discover_inside_worker(api, worker=worker)
-            return payload
+            return self._finalize_action(worker, sess, api, payload, auto_discover=auto_discover)
 
         return await worker.call(op, timeout=60.0)
 
@@ -1036,8 +776,7 @@ class SessionManager:
 
         def op(sess, api: Api) -> dict:
             res = api.hover_element(element_id, wait_ms=bounded_wait)
-            self._sync_browser_target(worker, sess)
-            return res
+            return self._finalize_action(worker, sess, api, res, attach_delta=False)
 
         return await worker.call(op, timeout=20.0)
 
@@ -1088,12 +827,17 @@ class SessionManager:
                 else:
                     target = tab_index if tab_index is not None else url
                     info = sess.close_tab(target)
-                self._sync_browser_target(worker, sess)
                 new_rev = api.invalidate_revision(f"navigate:{action}", detail=info["url"])
                 res = {"ok": True, "action": action, **info, "revision": new_rev}
-                if auto_discover:
-                    res["discovery"] = self._discover_inside_worker(api)
-                return res
+                return self._finalize_action(
+                    worker,
+                    sess,
+                    api,
+                    res,
+                    auto_discover=auto_discover,
+                    attach_delta=False,
+                    pass_worker_to_discover=False,
+                )
 
             return self._with_busy_cursor(sess, _run_nav)
 
@@ -1116,9 +860,15 @@ class SessionManager:
             info = sess.scroll(dx=int(dx), dy=int(dy), x=x, y=y)
             new_rev = api.invalidate_revision("scroll", detail=f"{dx},{dy}", intent=intent)
             res = {"ok": True, **info, "revision": new_rev}
-            if auto_discover:
-                res["discovery"] = self._discover_inside_worker(api, worker=worker)
-            return res
+            return self._finalize_action(
+                worker,
+                sess,
+                api,
+                res,
+                auto_discover=auto_discover,
+                attach_delta=False,
+                sync_target=False,
+            )
 
         return await worker.call(op, timeout=20.0)
 
@@ -1152,11 +902,7 @@ class SessionManager:
                     "press_key", detail=info.get("key"), intent=intent, tier=policy["tier"]
                 )
             res = {"ok": True, **info, "revision": new_rev}
-            self._attach_tab_delta(res, sess)
-            self._sync_browser_target(worker, sess)
-            if auto_discover:
-                res["discovery"] = self._discover_inside_worker(api, worker=worker)
-            return res
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
         timeout = (
             20.0
@@ -1188,11 +934,7 @@ class SessionManager:
                     intent=intent,
                     confirm=confirm,
                 )
-                self._attach_tab_delta(res, sess)
-                self._sync_browser_target(worker, sess)
-                if auto_discover:
-                    res["discovery"] = self._discover_inside_worker(api, worker=worker)
-                return res
+                return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
             return await worker.call(op_mark, timeout=20.0)
 
@@ -1210,11 +952,7 @@ class SessionManager:
                 "revision": new_rev,
                 "visual_fallback_notice": "Visual coordinate fallback (click_at); prefer act(element_id) or mark_id inside blind regions.",
             }
-            self._attach_tab_delta(res, sess)
-            self._sync_browser_target(worker, sess)
-            if auto_discover:
-                res["discovery"] = self._discover_inside_worker(api, worker=worker)
-            return res
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
         return await worker.call(op, timeout=20.0)
 
@@ -1246,9 +984,7 @@ class SessionManager:
                 "revision": new_rev,
                 "visual_fallback_notice": "Visual coordinate fallback (drag_at); prefer act(action='drag', target_element_id=...) when UIA/DOM targets exist.",
             }
-            self._attach_tab_delta(res, sess)
-            self._sync_browser_target(worker, sess)
-            return res
+            return self._finalize_action(worker, sess, api, res)
 
         return await worker.call(op, timeout=30.0)
 
@@ -1286,9 +1022,7 @@ class SessionManager:
                         safe_info[k] = "[REDACTED]"
                 safe_info["secret_redacted"] = True
             res = {"ok": True, **safe_info, "revision": new_rev}
-            self._attach_tab_delta(res, sess)
-            self._sync_browser_target(worker, sess)
-            return res
+            return self._finalize_action(worker, sess, api, res)
 
         return await worker.call(op, timeout=30.0)
 

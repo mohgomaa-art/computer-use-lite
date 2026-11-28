@@ -15,10 +15,8 @@
 # AI Modification Note: Mapped UserInterruptedError to explicit user_interrupted MCP error payload.
 """Model Context Protocol (MCP) server for Computer Use Lite."""
 import asyncio
-import base64
 from contextlib import asynccontextmanager
 import io
-import json
 import os
 import signal
 import sys
@@ -26,16 +24,21 @@ from typing import Any, Literal
 
 import anyio
 from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.utilities.func_metadata import ArgModelBase, FuncMetadata
 from mcp.server.stdio import stdio_server
-from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
-from pydantic import ConfigDict, ValidationError, create_model
+from mcp.types import CallToolResult, ToolAnnotations
 
 from . import safety_policy
-from .resolver import StaleElementError
-from .session_manager import SessionLimitError, SessionManager, SessionNotFoundError
-from .state import sanitize_ui_text
-from .takeover_guard import UserInterruptedError
+from .mcp_responses import (
+    _StrictArgModelBase,
+    _StrictFuncMetadata,
+    _discovery_result,
+    _dispatch_tool,
+    _enforce_strict_tool_schemas,
+    _error_result,
+    _json_dumps,
+    _ok_text,
+)
+from .session_manager import SessionManager
 
 _SERVER_INSTRUCTIONS = (
     "Computer Use Lite provides fast local browser (Chromium CDP) and Windows desktop (UIA) "
@@ -51,231 +54,11 @@ _SERVER_INSTRUCTIONS = (
 )
 
 
-def _json_dumps(data: object) -> str:
-    return json.dumps(data, separators=(",", ":"), ensure_ascii=False)
-
-
 def _resolve_mcp_headless(headless: bool | None) -> bool:
     """Resolve omitted headless mode from CUL_MCP_HEADFUL without overriding explicit flags."""
     if headless is not None:
         return bool(headless)
     return os.environ.get("CUL_MCP_HEADFUL", "").strip().lower() not in ("1", "true", "yes", "on")
-
-
-def _ok_text(data: object) -> CallToolResult:
-    text = data if isinstance(data, str) else _json_dumps(data)
-    return CallToolResult(content=[TextContent(type="text", text=text)], isError=False)
-
-
-def _discovery_result(payload: dict, extra_meta: dict | None = None) -> CallToolResult:
-    disc = payload.get("discovery") if "discovery" in payload else payload
-    stats = disc.get("stats") or {}
-    meta_parts = [f"SESSION:{payload.get('session_id') or extra_meta.get('session_id', '?')}"]
-    if extra_meta:
-        for key in ("kind", "url", "title", "hwnd", "process_name"):
-            if key in extra_meta and extra_meta[key] not in (None, ""):
-                val = sanitize_ui_text(extra_meta[key], max_len=120)
-                if key in ("title", "url", "process_name"):
-                    meta_parts.append(f"{key.upper()}:[UNTRUSTED_UI_TEXT] {val} [/UNTRUSTED_UI_TEXT]")
-                else:
-                    meta_parts.append(f"{key.upper()}:{val}")
-        if "headless" in extra_meta and extra_meta["headless"] is not None:
-            meta_parts.append(f"HEADLESS:{str(bool(extra_meta['headless'])).lower()}")
-        if "show_cursor" in extra_meta and extra_meta["show_cursor"] is not None:
-            meta_parts.append(f"CURSOR:{'on' if extra_meta['show_cursor'] else 'off'}")
-        if extra_meta.get("foreground_matched") is not None:
-            fg_ok = bool(extra_meta["foreground_matched"])
-            meta_parts.append(f"FG_MATCH:{str(fg_ok).lower()}")
-            if not fg_ok and extra_meta.get("active_foreground_process"):
-                meta_parts.append(
-                    f"ACTIVE_FG:{sanitize_ui_text(extra_meta['active_foreground_process'], max_len=40)} [UNTRUSTED_UI_TEXT]"
-                )
-    if "latency_ms" in stats:
-        meta_parts.append(f"LATENCY_MS:{stats['latency_ms']}")
-    if "tokens" in stats:
-        meta_parts.append(f"TOKENS_EST:{stats['tokens']}")
-    if stats.get("images_unchanged"):
-        meta_parts.append("IMAGES_UNCHANGED:true")
-    header = " | ".join(meta_parts)
-    line_map = disc.get("line_map", "")
-    content: list[TextContent | ImageContent] = [
-        TextContent(type="text", text=f"{header}\n{line_map}".strip())
-    ]
-    for img in disc.get("blind_images") or []:
-        b64 = base64.b64encode(img["png_bytes"]).decode("ascii")
-        content.append(ImageContent(type="image", data=b64, mimeType="image/png"))
-    return CallToolResult(content=content, isError=False)
-
-
-def _error_result(exc: Exception) -> CallToolResult:
-    if isinstance(exc, StaleElementError):
-        payload = {
-            "ok": False,
-            "error_type": "StaleElementError",
-            "error": str(exc),
-            "recoverable": True,
-            "next_step": "Call discover(session_id) to refresh elements and revision before retrying.",
-        }
-    elif isinstance(exc, SessionNotFoundError):
-        payload = {
-            "ok": False,
-            "error_type": "SessionNotFound",
-            "error": str(exc),
-            "recoverable": True,
-            "next_step": "Call list_sessions() or open a session with open_browser()/open_desktop().",
-        }
-    elif isinstance(exc, KeyError):
-        payload = {
-            "ok": False,
-            "error_type": "ElementNotFound",
-            "error": str(exc),
-            "recoverable": True,
-            "next_step": "Call discover(session_id) to list valid element IDs in the current view.",
-        }
-    elif isinstance(exc, PermissionError):
-        payload = {
-            "ok": False,
-            "error_type": "PermissionDenied",
-            "error": str(exc),
-            "recoverable": False,
-        }
-    elif isinstance(exc, LookupError):
-        payload = {
-            "ok": False,
-            "error_type": "WindowNotFound",
-            "error": str(exc),
-            "recoverable": True,
-            "next_step": "Call list_desktop_windows() to see active window HWNDs.",
-        }
-    elif isinstance(exc, SessionLimitError):
-        payload = {
-            "ok": False,
-            "error_type": "SessionLimitReached",
-            "error": str(exc),
-            "recoverable": True,
-            "next_step": "Call list_sessions() and close_session(session_id) on idle sessions.",
-        }
-    elif isinstance(exc, UserInterruptedError):
-        payload = {
-            "ok": False,
-            "user_interrupted": True,
-            "error_type": "user_interrupted",
-            "error": str(exc),
-            "recoverable": True,
-            "next_step": "Physical Esc interrupted agent takeover control; control returned to user.",
-        }
-    elif isinstance(exc, RuntimeError) and "HUMAN TAKEOVER" in str(exc):
-        payload = {
-            "ok": False,
-            "error_type": "HumanTakeover",
-            "error": str(exc),
-            "recoverable": True,
-            "next_step": (
-                "Physical user cursor movement detected. Stop cursor actions and confirm user handoff, "
-                "or close/re-open the session if the cursor moved intentionally between tasks."
-            ),
-        }
-    elif isinstance(exc, RuntimeError) and "Foreground safety abort" in str(exc):
-        payload = {
-            "ok": False,
-            "error_type": "ForegroundMismatch",
-            "error": str(exc),
-            "recoverable": True,
-            "next_step": "Foreground shifted to another window (e.g. a flyout or dialog). Call list_desktop_windows() to inspect active HWNDs.",
-        }
-    elif type(exc).__name__ == "COMError":
-        msg = str(exc)
-        hint = (
-            "UIA tree traversal timed out (-2146233083); retry discover() or narrow scope with max_elements/filter_query."
-            if "-2146233083" in msg
-            else "Desktop UIA provider became unavailable or dismissed; call list_desktop_windows() to verify the target window."
-        )
-        payload = {
-            "ok": False,
-            "error_type": "COMError",
-            "error": msg,
-            "recoverable": True,
-            "next_step": hint,
-        }
-    elif isinstance(exc, (ValueError, TimeoutError, asyncio.TimeoutError)):
-        msg = str(exc) or f"{type(exc).__name__} waiting for operation completion"
-        payload = {
-            "ok": False,
-            "error_type": type(exc).__name__,
-            "error": msg,
-            "recoverable": True,
-        }
-    else:
-        payload = {
-            "ok": False,
-            "error_type": type(exc).__name__,
-            "error": str(exc),
-            "recoverable": False,
-        }
-    return CallToolResult(content=[TextContent(type="text", text=_json_dumps(payload))], isError=True)
-
-
-class _StrictArgModelBase(ArgModelBase):
-    """Strict argument model forbidding unknown MCP tool keyword arguments."""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
-
-
-class _StrictFuncMetadata(FuncMetadata):
-    """FuncMetadata wrapper returning structured CUL ValueError JSON on Pydantic errors."""
-
-    async def call_fn_with_arg_validation(
-        self,
-        fn: Any,
-        fn_is_async: bool,
-        arguments_to_validate: dict[str, Any],
-        arguments_to_pass_directly: dict[str, Any] | None,
-    ) -> Any:
-        try:
-            return await super().call_fn_with_arg_validation(
-                fn=fn,
-                fn_is_async=fn_is_async,
-                arguments_to_validate=arguments_to_validate,
-                arguments_to_pass_directly=arguments_to_pass_directly,
-            )
-        except ValidationError as exc:
-            valid_keys = ", ".join(self.arg_model.model_fields.keys())
-            extra_keys = [
-                ".".join(str(p) for p in err.get("loc", ()))
-                for err in exc.errors()
-                if err.get("type") == "extra_forbidden"
-            ]
-            other_msgs = [
-                f"{'.'.join(str(p) for p in err.get('loc', ())) or 'arguments'}: {err.get('msg')}"
-                for err in exc.errors()
-                if err.get("type") != "extra_forbidden"
-            ]
-            parts: list[str] = []
-            if extra_keys:
-                parts.append(f"Unknown parameter(s): {', '.join(extra_keys)}. Valid parameters: {valid_keys}.")
-            if other_msgs:
-                suffix = "" if extra_keys else f" Valid parameters: {valid_keys}."
-                parts.append(f"{'; '.join(other_msgs)}.{suffix}")
-            return _error_result(ValueError(" ".join(parts) or str(exc)))
-
-
-def _enforce_strict_tool_schemas(server: FastMCP) -> None:
-    """Rebuild every tool's arg_model with extra='forbid' and update schemas + validation."""
-    for tool in server._tool_manager.list_tools():
-        old_meta = tool.fn_metadata
-        old_model = old_meta.arg_model
-        field_defs = {
-            fname: (finfo.annotation if finfo.annotation is not None else Any, finfo)
-            for fname, finfo in old_model.model_fields.items()
-        }
-        strict_model = create_model(old_model.__name__, __base__=_StrictArgModelBase, **field_defs)
-        tool.fn_metadata = _StrictFuncMetadata(
-            arg_model=strict_model,
-            output_schema=old_meta.output_schema,
-            output_model=old_meta.output_model,
-            wrap_output=old_meta.wrap_output,
-        )
-        tool.parameters = strict_model.model_json_schema(by_alias=True)
 
 
 def get_tool_schema_sha256(server: FastMCP) -> str:
@@ -328,8 +111,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         auto_discover: bool = True,
         user_data_dir: str | None = None,
     ) -> CallToolResult:
-        try:
-            res = await mgr.open_browser(
+        return await _dispatch_tool(
+            mgr.open_browser(
                 url=url,
                 headless=_resolve_mcp_headless(headless),
                 width=width,
@@ -337,11 +120,7 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 auto_discover=auto_discover,
                 user_data_dir=user_data_dir,
             )
-            if "discovery" in res:
-                return _discovery_result(res, extra_meta=res)
-            return _ok_text(res)
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+        )
 
     @server.tool(
         name="list_desktop_windows",
@@ -392,18 +171,14 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         process_name: str | None = None,
         auto_discover: bool = True,
     ) -> CallToolResult:
-        try:
-            res = await mgr.open_desktop(
+        return await _dispatch_tool(
+            mgr.open_desktop(
                 hwnd=hwnd,
                 title_contains=title_contains,
                 process_name=process_name,
                 auto_discover=auto_discover,
             )
-            if "discovery" in res:
-                return _discovery_result(res, extra_meta=res)
-            return _ok_text(res)
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+        )
 
     @server.tool(
         name="close_session",
@@ -417,10 +192,7 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         ),
     )
     async def close_session(session_id: str) -> CallToolResult:
-        try:
-            return _ok_text(await mgr.close_session(session_id))
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+        return await _dispatch_tool(mgr.close_session(session_id))
 
     @server.tool(
         name="list_sessions",
@@ -509,18 +281,9 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         max_results: int = 20,
         refresh: bool = False,
     ) -> CallToolResult:
-        try:
-            return _ok_text(
-                await mgr.find(
-                    session_id=session_id,
-                    query=query,
-                    role=role,
-                    max_results=max_results,
-                    refresh=refresh,
-                )
-            )
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+        return await _dispatch_tool(
+            mgr.find(session_id=session_id, query=query, role=role, max_results=max_results, refresh=refresh)
+        )
 
     @server.tool(
         name="wait_for",
@@ -544,19 +307,16 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         timeout_ms: int = 5000,
         poll_interval_ms: int = 200,
     ) -> CallToolResult:
-        try:
-            return _ok_text(
-                await mgr.wait_for(
-                    session_id=session_id,
-                    condition=condition,
-                    value=value,
-                    role=role,
-                    timeout_ms=timeout_ms,
-                    poll_interval_ms=poll_interval_ms,
-                )
+        return await _dispatch_tool(
+            mgr.wait_for(
+                session_id=session_id,
+                condition=condition,
+                value=value,
+                role=role,
+                timeout_ms=timeout_ms,
+                poll_interval_ms=poll_interval_ms,
             )
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+        )
 
     @server.tool(
         name="inspect",
@@ -609,8 +369,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         confirm: bool = False,
         secret_ref: str | None = None,
     ) -> CallToolResult:
-        try:
-            res = await mgr.act(
+        return await _dispatch_tool(
+            mgr.act(
                 session_id=session_id,
                 element_id=element_id,
                 action=action,
@@ -624,12 +384,9 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 intent=intent,
                 confirm=confirm,
                 secret_ref=secret_ref,
-            )
-            if "discovery" in res:
-                return _discovery_result(res, extra_meta={"session_id": session_id, **res})
-            return _ok_text(res)
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+            ),
+            discovery_meta={"session_id": session_id},
+        )
 
     @server.tool(
         name="act_batch",
@@ -653,25 +410,18 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         intent: str | None = None,
         confirm: bool = False,
     ) -> CallToolResult:
-        try:
-            res = await mgr.act_batch(
+        return await _dispatch_tool(
+            mgr.act_batch(
                 session_id=session_id,
                 steps=steps,
                 revision=revision,
                 auto_discover=auto_discover,
                 intent=intent,
                 confirm=confirm,
-            )
-            if not res.get("ok"):
-                return CallToolResult(
-                    content=[TextContent(type="text", text=_json_dumps(res))],
-                    isError=True,
-                )
-            if "discovery" in res:
-                return _discovery_result(res, extra_meta={"session_id": session_id, **res})
-            return _ok_text(res)
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+            ),
+            discovery_meta={"session_id": session_id},
+            check_ok=True,
+        )
 
     @server.tool(
         name="hover",
@@ -685,10 +435,7 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         ),
     )
     async def hover(session_id: str, element_id: str, wait_ms: int = 350) -> CallToolResult:
-        try:
-            return _ok_text(await mgr.hover(session_id=session_id, element_id=element_id, wait_ms=wait_ms))
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+        return await _dispatch_tool(mgr.hover(session_id=session_id, element_id=element_id, wait_ms=wait_ms))
 
     @server.tool(
         name="navigate",
@@ -712,20 +459,17 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         tab_index: int | None = None,
         intent: str | None = None,
     ) -> CallToolResult:
-        try:
-            res = await mgr.navigate(
+        return await _dispatch_tool(
+            mgr.navigate(
                 session_id=session_id,
                 url=url,
                 action=action,
                 auto_discover=auto_discover,
                 tab_index=tab_index,
                 intent=intent,
-            )
-            if "discovery" in res:
-                return _discovery_result(res, extra_meta={"session_id": session_id, **res})
-            return _ok_text(res)
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+            ),
+            discovery_meta={"session_id": session_id},
+        )
 
     @server.tool(
         name="scroll",
@@ -750,15 +494,10 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         auto_discover: bool = False,
         intent: str | None = None,
     ) -> CallToolResult:
-        try:
-            res = await mgr.scroll(
-                session_id=session_id, dy=dy, dx=dx, x=x, y=y, auto_discover=auto_discover, intent=intent
-            )
-            if "discovery" in res:
-                return _discovery_result(res, extra_meta={"session_id": session_id, **res})
-            return _ok_text(res)
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+        return await _dispatch_tool(
+            mgr.scroll(session_id=session_id, dy=dy, dx=dx, x=x, y=y, auto_discover=auto_discover, intent=intent),
+            discovery_meta={"session_id": session_id},
+        )
 
     @server.tool(
         name="press_key",
@@ -783,8 +522,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         intent: str | None = None,
         confirm: bool = False,
     ) -> CallToolResult:
-        try:
-            res = await mgr.press_key(
+        return await _dispatch_tool(
+            mgr.press_key(
                 session_id=session_id,
                 key=key,
                 keys=keys,
@@ -792,12 +531,9 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 auto_discover=auto_discover,
                 intent=intent,
                 confirm=confirm,
-            )
-            if "discovery" in res:
-                return _discovery_result(res, extra_meta={"session_id": session_id, **res})
-            return _ok_text(res)
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+            ),
+            discovery_meta={"session_id": session_id},
+        )
 
     @server.tool(
         name="click_at",
@@ -824,8 +560,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         confirm: bool = False,
         mark_id: str | None = None,
     ) -> CallToolResult:
-        try:
-            res = await mgr.click_at(
+        return await _dispatch_tool(
+            mgr.click_at(
                 session_id=session_id,
                 x=x,
                 y=y,
@@ -835,12 +571,9 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 intent=intent,
                 confirm=confirm,
                 mark_id=mark_id,
-            )
-            if "discovery" in res:
-                return _discovery_result(res, extra_meta={"session_id": session_id, **res})
-            return _ok_text(res)
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+            ),
+            discovery_meta={"session_id": session_id},
+        )
 
     @server.tool(
         name="drag_at",
@@ -867,22 +600,19 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         intent: str | None = None,
         confirm: bool = False,
     ) -> CallToolResult:
-        try:
-            return _ok_text(
-                await mgr.drag_at(
-                    session_id=session_id,
-                    x1=x1,
-                    y1=y1,
-                    x2=x2,
-                    y2=y2,
-                    button=button,
-                    duration_ms=duration_ms,
-                    intent=intent,
-                    confirm=confirm,
-                )
+        return await _dispatch_tool(
+            mgr.drag_at(
+                session_id=session_id,
+                x1=x1,
+                y1=y1,
+                x2=x2,
+                y2=y2,
+                button=button,
+                duration_ms=duration_ms,
+                intent=intent,
+                confirm=confirm,
             )
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+        )
 
     @server.tool(
         name="type_text",
@@ -907,19 +637,16 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         intent: str | None = None,
         secret_ref: str | None = None,
     ) -> CallToolResult:
-        try:
-            return _ok_text(
-                await mgr.type_text(
-                    session_id=session_id,
-                    text=text,
-                    press_enter=press_enter,
-                    input_mode=input_mode,
-                    intent=intent,
-                    secret_ref=secret_ref,
-                )
+        return await _dispatch_tool(
+            mgr.type_text(
+                session_id=session_id,
+                text=text,
+                press_enter=press_enter,
+                input_mode=input_mode,
+                intent=intent,
+                secret_ref=secret_ref,
             )
-        except Exception as exc:  # noqa: BLE001
-            return _error_result(exc)
+        )
 
     _enforce_strict_tool_schemas(server)
     verify_server_tool_schema(server)
