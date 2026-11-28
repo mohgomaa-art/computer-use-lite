@@ -1,0 +1,122 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b06_custom_div_switch_armC_3",
+  "task": "b06_custom_div_switch",
+  "arm": "armC",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 26651.2,
+  "codex_wall_ms": 25823.53,
+  "steps": 2,
+  "tool_calls": 2,
+  "shell_commands": 0,
+  "cul_tool_calls": 2,
+  "api_turns": 4,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33206,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 66,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33272
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 44232,
+      "cached_input_tokens": 33122,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 25,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44257
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 44420,
+      "cached_input_tokens": 36086,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 62,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44482
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 45103,
+      "cached_input_tokens": 44336,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 16,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 45119
+    }
+  ],
+  "input_tokens": 166961,
+  "cached_input_tokens": 113544,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 169,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 167130,
+  "provider_cost_usd": 0.119878,
+  "provider_balance_after_usd": 751.8974598,
+  "provider_total_cost_after_usd": 48.1025402,
+  "tool_call_breakdown": {
+    "navigate": 1,
+    "act_batch": 1
+  },
+  "batch_sub_actions": 2,
+  "discover_full_calls": 2,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "navigate",
+      "status": "completed",
+      "arguments": {
+        "action": "observe"
+      },
+      "obs_chars": 292,
+      "obs_bytes": 292,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act_batch",
+      "status": "completed",
+      "arguments": {
+        "revision": 2,
+        "steps": [
+          {
+            "action": "click",
+            "element_id": "e2"
+          },
+          {
+            "action": "click",
+            "element_id": "e1"
+          }
+        ],
+        "intent": "Turn on Dark Mode and click Activate Pro"
+      },
+      "obs_chars": 1742,
+      "obs_bytes": 1742,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b06_custom_div_switch_armC_3.jsonl",
+  "stderr_log": "raw/transcripts/b06_custom_div_switch_armC_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b06_custom_div_switch_armC_3.json",
+  "prompt_sha256": "d8b449747b1e67625054ab4e4b88161720ed854a3c7414c1649070cd78b11bf8"
+}

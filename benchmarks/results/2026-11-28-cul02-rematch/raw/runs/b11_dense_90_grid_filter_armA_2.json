@@ -1,0 +1,112 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b11_dense_90_grid_filter_armA_2",
+  "task": "b11_dense_90_grid_filter",
+  "arm": "armA",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 36267.34,
+  "codex_wall_ms": 35591.4,
+  "steps": 2,
+  "tool_calls": 2,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 4,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18811,
+      "cached_input_tokens": 15872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 63,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18874
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 31785,
+      "cached_input_tokens": 15872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 29,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31814
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 32021,
+      "cached_input_tokens": 31616,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 35,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 32056
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 32179,
+      "cached_input_tokens": 18688,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 10,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 32189
+    }
+  ],
+  "input_tokens": 114796,
+  "cached_input_tokens": 82048,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 137,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 114933,
+  "provider_cost_usd": 0.075071,
+  "provider_balance_after_usd": 753.9671383,
+  "provider_total_cost_after_usd": 46.0328617,
+  "tool_call_breakdown": {
+    "browser_find": 1,
+    "browser_click": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_find",
+      "status": "completed",
+      "arguments": {
+        "text": "Task #74"
+      },
+      "obs_chars": 397,
+      "obs_bytes": 397,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e78",
+        "element": "button Task #74"
+      },
+      "obs_chars": 225,
+      "obs_bytes": 225,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b11_dense_90_grid_filter_armA_2.jsonl",
+  "stderr_log": "raw/transcripts/b11_dense_90_grid_filter_armA_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b11_dense_90_grid_filter_armA_2.json",
+  "prompt_sha256": "00fcb805167b8abaf3f833d3f12fd6386311ac6693b1a33bb76e6a7879c6a61a"
+}

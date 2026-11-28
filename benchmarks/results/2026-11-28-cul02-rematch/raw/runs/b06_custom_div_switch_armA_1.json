@@ -1,0 +1,124 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b06_custom_div_switch_armA_1",
+  "task": "b06_custom_div_switch",
+  "arm": "armA",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 26528.57,
+  "codex_wall_ms": 25672.59,
+  "steps": 3,
+  "tool_calls": 3,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 4,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18797,
+      "cached_input_tokens": 15872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 65,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18862
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 31773,
+      "cached_input_tokens": 4096,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 23,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31796
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 31916,
+      "cached_input_tokens": 31616,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 57,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31973
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 32187,
+      "cached_input_tokens": 26911,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 14,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 32201
+    }
+  ],
+  "input_tokens": 114673,
+  "cached_input_tokens": 78495,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 159,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 114832,
+  "provider_cost_usd": 0.081796,
+  "provider_balance_after_usd": 757.7986436,
+  "provider_total_cost_after_usd": 42.2013564,
+  "tool_call_breakdown": {
+    "browser_snapshot": 1,
+    "browser_click": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_snapshot",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 233,
+      "obs_bytes": 233,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e2",
+        "element": "Dark Mode switch"
+      },
+      "obs_chars": 226,
+      "obs_bytes": 226,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "e3",
+        "element": "Activate Pro"
+      },
+      "obs_chars": 209,
+      "obs_bytes": 209,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b06_custom_div_switch_armA_1.jsonl",
+  "stderr_log": "raw/transcripts/b06_custom_div_switch_armA_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b06_custom_div_switch_armA_1.json",
+  "prompt_sha256": "d8b449747b1e67625054ab4e4b88161720ed854a3c7414c1649070cd78b11bf8"
+}

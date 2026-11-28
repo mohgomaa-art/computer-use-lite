@@ -1,0 +1,112 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b04_dynamic_drawer_armA_3",
+  "task": "b04_dynamic_drawer",
+  "arm": "armA",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 24364.79,
+  "codex_wall_ms": 23630.87,
+  "steps": 2,
+  "tool_calls": 2,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 4,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33205,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 57,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33262
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 43019,
+      "cached_input_tokens": 33121,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 39,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 43058
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 43178,
+      "cached_input_tokens": 33202,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 35,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 43213
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 43330,
+      "cached_input_tokens": 43094,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 15,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 43345
+    }
+  ],
+  "input_tokens": 162732,
+  "cached_input_tokens": 109417,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 146,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 162878,
+  "provider_cost_usd": 0.119032,
+  "provider_balance_after_usd": 752.3450021,
+  "provider_total_cost_after_usd": 47.6549979,
+  "tool_call_breakdown": {
+    "browser_click": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "role=button[name=\"Toggle Menu\"]",
+        "element": "Toggle Menu"
+      },
+      "obs_chars": 226,
+      "obs_bytes": 226,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "text=\"Export Audit\"",
+        "element": "Export Audit"
+      },
+      "obs_chars": 214,
+      "obs_bytes": 214,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b04_dynamic_drawer_armA_3.jsonl",
+  "stderr_log": "raw/transcripts/b04_dynamic_drawer_armA_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b04_dynamic_drawer_armA_3.json",
+  "prompt_sha256": "3f42814a88f87b2ce7703438c046b074ba8184dce294ed669789fd3195bd856c"
+}

@@ -1,0 +1,161 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b10_hover_reveal_menu_armB_1",
+  "task": "b10_hover_reveal_menu",
+  "arm": "armB",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 40915.95,
+  "codex_wall_ms": 40263.56,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18968,
+      "cached_input_tokens": 4224,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 92,
+      "reasoning_output_tokens": 27,
+      "total_tokens": 19060
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 29086,
+      "cached_input_tokens": 18816,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 45,
+      "reasoning_output_tokens": 17,
+      "total_tokens": 29131
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 29253,
+      "cached_input_tokens": 28928,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 36,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29289
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 35489,
+      "cached_input_tokens": 29056,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 52,
+      "reasoning_output_tokens": 8,
+      "total_tokens": 35541
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 35662,
+      "cached_input_tokens": 35328,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 45,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 35707
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 35861,
+      "cached_input_tokens": 35456,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 26,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 35887
+    }
+  ],
+  "input_tokens": 184319,
+  "cached_input_tokens": 151808,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 296,
+  "reasoning_output_tokens": 52,
+  "total_tokens": 184615,
+  "provider_cost_usd": 0.083163,
+  "provider_balance_after_usd": 754.8601289,
+  "provider_total_cost_after_usd": 45.1398711,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "hover": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 226,
+      "obs_bytes": 226,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "max_elements": 30
+      },
+      "obs_chars": 255,
+      "obs_bytes": 255,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 10432,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "hover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "wait_ms": 500
+      },
+      "obs_chars": 178,
+      "obs_bytes": 178,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "action": "click",
+        "revision": 3
+      },
+      "obs_chars": 320,
+      "obs_bytes": 320,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b10_hover_reveal_menu_armB_1.jsonl",
+  "stderr_log": "raw/transcripts/b10_hover_reveal_menu_armB_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b10_hover_reveal_menu_armB_1.json",
+  "prompt_sha256": "d72ec9489714d4a5a2f5b97d43e158cde19e29c65522087f4d3bee87b82a9829"
+}

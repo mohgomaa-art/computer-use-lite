@@ -1,0 +1,166 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b06_custom_div_switch_armC_2",
+  "task": "b06_custom_div_switch",
+  "arm": "armC",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 67779.16,
+  "codex_wall_ms": 67122.24,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 30075,
+      "cached_input_tokens": 14643,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 103,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30178
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 25905,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 186,
+      "reasoning_output_tokens": 158,
+      "total_tokens": 26091
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 26220,
+      "cached_input_tokens": 25746,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 61,
+      "reasoning_output_tokens": 19,
+      "total_tokens": 26281
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 26452,
+      "cached_input_tokens": 26130,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 265,
+      "reasoning_output_tokens": 204,
+      "total_tokens": 26717
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 27102,
+      "cached_input_tokens": 26258,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 89,
+      "reasoning_output_tokens": 31,
+      "total_tokens": 27191
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 27546,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 43,
+      "reasoning_output_tokens": 26,
+      "total_tokens": 27589
+    }
+  ],
+  "input_tokens": 163300,
+  "cached_input_tokens": 92777,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 747,
+  "reasoning_output_tokens": 438,
+  "total_tokens": 164047,
+  "provider_cost_usd": 0.157794,
+  "provider_balance_after_usd": 755.0812538,
+  "provider_total_cost_after_usd": 44.9187462,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "navigate": 1,
+    "act": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 3,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 239,
+      "obs_bytes": 239,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "navigate",
+      "status": "completed",
+      "arguments": {
+        "action": "observe",
+        "session_id": "s1",
+        "auto_discover": true
+      },
+      "obs_chars": 292,
+      "obs_bytes": 292,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "action": "click",
+        "element_id": "e2",
+        "revision": 2,
+        "session_id": "s1",
+        "auto_discover": true,
+        "intent": "Turn on the Dark Mode switch"
+      },
+      "obs_chars": 967,
+      "obs_bytes": 967,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "action": "click",
+        "element_id": "e1",
+        "revision": 4,
+        "session_id": "s1",
+        "auto_discover": true,
+        "intent": "Click Activate Pro"
+      },
+      "obs_chars": 874,
+      "obs_bytes": 874,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b06_custom_div_switch_armC_2.jsonl",
+  "stderr_log": "raw/transcripts/b06_custom_div_switch_armC_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b06_custom_div_switch_armC_2.json",
+  "prompt_sha256": "d8b449747b1e67625054ab4e4b88161720ed854a3c7414c1649070cd78b11bf8"
+}

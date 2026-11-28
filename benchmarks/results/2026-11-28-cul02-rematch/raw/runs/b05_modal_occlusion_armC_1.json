@@ -1,0 +1,163 @@
+{
+  "benchmark_id": "2026-11-28-cul02-rematch",
+  "run_id": "b05_modal_occlusion_armC_1",
+  "task": "b05_modal_occlusion",
+  "arm": "armC",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 69144.41,
+  "codex_wall_ms": 68293.36,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 23045,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 141,
+      "reasoning_output_tokens": 76,
+      "total_tokens": 23186
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 27198,
+      "cached_input_tokens": 18432,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 42,
+      "reasoning_output_tokens": 14,
+      "total_tokens": 27240
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 27369,
+      "cached_input_tokens": 22445,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 35,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 27404
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 27555,
+      "cached_input_tokens": 22665,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 65,
+      "reasoning_output_tokens": 11,
+      "total_tokens": 27620
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 27961,
+      "cached_input_tokens": 27392,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 101,
+      "reasoning_output_tokens": 13,
+      "total_tokens": 28062
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 28363,
+      "cached_input_tokens": 23379,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 25,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 28388
+    }
+  ],
+  "input_tokens": 161491,
+  "cached_input_tokens": 114313,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 409,
+  "reasoning_output_tokens": 114,
+  "total_tokens": 161900,
+  "provider_cost_usd": 0.109877,
+  "provider_balance_after_usd": 748.8270119,
+  "provider_total_cost_after_usd": 51.1729881,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "navigate": 1,
+    "act": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 3,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 239,
+      "obs_bytes": 239,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "navigate",
+      "status": "completed",
+      "arguments": {
+        "action": "observe",
+        "session_id": "s1"
+      },
+      "obs_chars": 254,
+      "obs_bytes": 254,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "action": "click",
+        "element_id": "e1",
+        "revision": 2,
+        "session_id": "s1",
+        "intent": "Dismiss the notice modal"
+      },
+      "obs_chars": 844,
+      "obs_bytes": 844,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "action": "click",
+        "element_id": "e2",
+        "revision": 4,
+        "session_id": "s1",
+        "intent": "Confirm the save"
+      },
+      "obs_chars": 746,
+      "obs_bytes": 746,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b05_modal_occlusion_armC_1.jsonl",
+  "stderr_log": "raw/transcripts/b05_modal_occlusion_armC_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b05_modal_occlusion_armC_1.json",
+  "prompt_sha256": "f535f63c27d52bb26f13d7ba228856d55c0c81019e2b783d982c7fae3e9f6f5e"
+}
