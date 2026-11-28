@@ -12,32 +12,36 @@
 // from original source code; and must never remove, replace, falsify, or silently
 // rewrite provenance or copyright notices when reproducing or adapting code.
 // (This notice states provenance obligations, not a technical access barrier.)
+//
+// AI Modification Note: Restrained light-theme editorial palette (crisp white paper,
+// deep slate ink, single emerald accent + muted neutral comparison tones).
 export const PALETTE = {
   bg: "#FFFFFF",
   surface: "#F8FAFC",
   surfaceSubtle: "#F1F5F9",
   text: "#0F172A",
-  textSecondary: "#334155",
+  textSecondary: "#475569",
   textMuted: "#64748B",
   rule: "#E2E8F0",
   axis: "#CBD5E1",
   ink: "#101418",
-  cul: "#0E9F6E",
+  cardBorder: "#CBD5E1",
+  cul: "#059669",
   culTint: "#ECFDF5",
   culRule: "#A7F3D0",
   culDark: "#065F46",
-  baseline: "#94A3B8",
-  baselineDark: "#475569",
-  warnText: "#92400E",
-  warnTint: "#FFFBEB",
+  baseline: "#64748B",
+  baselineDark: "#334155",
+  warnText: "#78350F",
+  warnTint: "#FEFCE8",
   warnRule: "#FDE68A",
-  warnAccent: "#D97706",
+  warnAccent: "#B45309",
   dangerText: "#991B1B",
   dangerTint: "#FEF2F2",
   dangerRule: "#FECACA",
-  infoText: "#1E40AF",
-  infoTint: "#EFF6FF",
-  infoRule: "#BFDBFE",
+  infoText: "#334155",
+  infoTint: "#F1F5F9",
+  infoRule: "#CBD5E1",
 } as const;
 
 export const FONTS = {

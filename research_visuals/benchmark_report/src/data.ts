@@ -12,42 +12,49 @@
 // from original source code; and must never remove, replace, falsify, or silently
 // rewrite provenance or copyright notices when reproducing or adapting code.
 // (This notice states provenance obligations, not a technical access barrier.)
-import rawBenchmarkData from "../../../research_archive/benchmark_publication/benchmark_data.json";
-import rawSourcesData from "../../../research_archive/benchmark_publication/benchmark_sources.json";
-import rawHardenedSummary from "../../../benchmarks/results/2026-11-28-hardened/analysis_summary.json";
+//
+// AI Modification Note: Added 108-run CUL 0.2 rematch loader with restrained
+// publication palette tokens (single emerald accent + neutral grays).
+import rawData from "../../../research_archive/benchmark_publication/benchmark_data.json";
+import rawHardened from "../../../benchmarks/results/2026-11-28-hardened/analysis_summary.json";
+import rawRematch from "../../../benchmarks/results/2026-11-28-cul02-rematch/analysis_summary.json";
 
-export type BenchmarkData = typeof rawBenchmarkData;
-export type BenchmarkSources = typeof rawSourcesData;
-export type HardenedSummary = typeof rawHardenedSummary;
-export type HardenedArmId = keyof HardenedSummary["arms"];
+export type BenchmarkData = typeof rawData;
+export const benchmarkData = rawData;
 
-export const benchmarkData: BenchmarkData = rawBenchmarkData;
-export const benchmarkSources: BenchmarkSources = rawSourcesData;
-export const hardenedSummary: HardenedSummary = rawHardenedSummary;
+export type HardenedAnalysisSummary = typeof rawHardened;
+export const hardenedSummary = rawHardened;
+
+export type RematchAnalysisSummary = typeof rawRematch;
+export const rematchSummary = rawRematch;
+
+export const HARDENED_ARM_IDS = ["armA", "armB", "armC", "armD", "armE"] as const;
+export type HardenedArmId = (typeof HARDENED_ARM_IDS)[number];
+
+export const REMATCH_ARM_IDS = ["armA", "armB", "armC"] as const;
+export type RematchArmId = (typeof REMATCH_ARM_IDS)[number];
 
 export const HARDENED_ARM_META: Record<
   HardenedArmId,
   { label: string; sublabel: string; accent: "armA" | "armB" | "armC" | "armD" | "armE"; color: string }
 > = {
-  armA: { label: "Arm A · Playwright MCP", sublabel: "@playwright/mcp@0.0.86", accent: "armA", color: "#64748B" },
-  armB: { label: "Arm B · CUL Old fdc92d9", sublabel: "browser-only (11 tools)", accent: "armB", color: "#D97706" },
-  armC: { label: "Arm C · CUL 1f3976f", sublabel: "default mode='full'", accent: "armC", color: "#0E9F6E" },
-  armD: { label: "Arm D · CUL 1f3976f", sublabel: "mode='diff' default", accent: "armD", color: "#2563EB" },
-  armE: { label: "Arm E · CUL 1f3976f", sublabel: "act_batch guidance", accent: "armE", color: "#0D9488" },
+  armA: { label: "Playwright MCP", sublabel: "@playwright/mcp@0.0.86", accent: "armA", color: "#64748B" },
+  armB: { label: "CUL 0.1 (fdc92d9)", sublabel: "11 tools · old baseline", accent: "armB", color: "#94A3B8" },
+  armC: { label: "CUL 1f3976f Default", sublabel: "mode='full' · 18 tools", accent: "armC", color: "#059669" },
+  armD: { label: "CUL 1f3976f Diff", sublabel: "mode='diff' · 18 tools", accent: "armD", color: "#CBD5E1" },
+  armE: { label: "CUL 1f3976f Batch", sublabel: "act_batch guidance", accent: "armE", color: "#94A3B8" },
 };
 
-export const HARDENED_ARM_IDS: HardenedArmId[] = ["armA", "armB", "armC", "armD", "armE"];
+export const REMATCH_ARM_META: Record<
+  RematchArmId,
+  { label: string; sublabel: string; accent: "armA" | "armB" | "armC"; color: string }
+> = {
+  armA: { label: "Playwright MCP", sublabel: "@playwright/mcp@0.0.86", accent: "armA", color: "#64748B" },
+  armB: { label: "CUL 0.1 (fdc92d9)", sublabel: "historical baseline", accent: "armB", color: "#94A3B8" },
+  armC: { label: "CUL 0.2 Default", sublabel: "333c257 · all flags OFF", accent: "armC", color: "#059669" },
+};
 
-export function fmtPct(val: number): string {
-  return `${val >= 0 ? "+" : ""}${val.toFixed(2)}%`;
-}
-
-export type ArmSummary = BenchmarkData["browser_benchmark"]["arms"][number];
-
-export function getArm(id: "playwright_mcp" | "cul_browser_mcp"): ArmSummary {
-  const arm = benchmarkData.browser_benchmark.arms.find((item) => item.id === id);
-  if (!arm) {
-    throw new Error(`Missing benchmark arm '${id}' in canonical JSON.`);
-  }
-  return arm;
+export function fmtPct(val: number, decimals = 2): string {
+  const sign = val > 0 ? "+" : "";
+  return `${sign}${val.toFixed(decimals)}%`;
 }

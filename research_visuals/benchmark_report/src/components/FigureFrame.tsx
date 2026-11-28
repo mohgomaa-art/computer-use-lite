@@ -12,6 +12,9 @@
 // from original source code; and must never remove, replace, falsify, or silently
 // rewrite provenance or copyright notices when reproducing or adapting code.
 // (This notice states provenance obligations, not a technical access barrier.)
+//
+// AI Modification Note: Simplified FigureFrame to airy light-theme editorial layout
+// with clean paper canvas, generous margins, and restrained typography.
 import * as React from "react";
 import { benchmarkData } from "../data";
 import { FONTS, PALETTE, wrapText } from "../styles";
@@ -39,13 +42,12 @@ export interface FigureFrameProps {
 }
 
 /**
- * Light-mode rendering of the official 64x64 CUL logo mark
- * (matching docs/assets/brand/logo.svg paths and colors verbatim).
+ * Light-mode rendering of the official 64x64 CUL logo mark.
  */
 export const OfficialLogoMark: React.FC<{ x: number; y: number; size?: number }> = ({
   x,
   y,
-  size = 28,
+  size = 26,
 }) => {
   const scale = size / 64;
   return (
@@ -75,11 +77,11 @@ export const FigureFrame: React.FC<FigureFrameProps> = ({
 }) => {
   const titleId = `${figureNumber.toLowerCase()}-title`;
   const descId = `${figureNumber.toLowerCase()}-desc`;
-  const caveatLines = wrapText(`Limits: ${caveatText}`, 128, 2);
-  const methodLines = wrapText(`Methodology: ${methodologyNote}`, 128, 2);
-  const footerHeight = 32 + caveatLines.length * 15 + methodLines.length * 15 + 18;
+  const caveatLines = wrapText(`Note: ${caveatText}`, 124, 3);
+  const methodLines = wrapText(`${methodologyNote}  ·  Source: ${sourceRef}`, 128, 4);
+  const footerHeight = 24 + caveatLines.length * 16 + methodLines.length * 15 + 14;
   const footerTop = height - footerHeight;
-  const headerBottom = legend.length > 0 ? 114 : 94;
+  const headerBottom = legend.length > 0 ? 116 : 94;
 
   let legendCursor = 0;
 
@@ -95,10 +97,10 @@ export const FigureFrame: React.FC<FigureFrameProps> = ({
     >
       <title id={titleId}>{`${figureNumber} — ${title}`}</title>
       <desc id={descId}>
-        {`${subtitle}. Units: ${units}. Sample size: ${sampleSize}. ${methodologyNote} Limitations: ${caveatText}`}
+        {`${subtitle}. Units: ${units}. Sample size: ${sampleSize}. ${methodologyNote} Note: ${caveatText}`}
       </desc>
 
-      {/* Clean white research canvas */}
+      {/* Clean crisp paper canvas */}
       <rect x={0} y={0} width={width} height={height} rx={8} fill={PALETTE.bg} />
       <rect
         x={0.5}
@@ -107,51 +109,49 @@ export const FigureFrame: React.FC<FigureFrameProps> = ({
         height={height - 1}
         rx={7.5}
         fill="none"
-        stroke={PALETTE.rule}
+        stroke={PALETTE.cardBorder}
         strokeWidth={1}
       />
 
-      {/* Minimal top accent */}
-      <rect x={28} y={24} width={4} height={48} rx={2} fill={PALETTE.cul} />
+      {/* Minimal emerald bar */}
+      <rect x={44} y={28} width={3} height={44} rx={1.5} fill={PALETTE.cul} />
 
-      {/* Figure number and compact metadata */}
-      <text x={42} y={35} fill={PALETTE.culDark} fontFamily={FONTS.mono} fontSize={11.5} fontWeight={700}>
-        {`${figureNumber}   ·   UNITS: ${units}   ·   SAMPLE: ${sampleSize}`}
+      {/* Header kicker, title, subtitle */}
+      <text x={58} y={37} fill={PALETTE.culDark} fontFamily={FONTS.mono} fontSize={10.5} fontWeight={700}>
+        {`${figureNumber}  ·  ${sampleSize}`}
       </text>
-
-      {/* Title & subtitle */}
-      <text x={42} y={59} fill={PALETTE.text} fontSize={21} fontWeight={700} letterSpacing="-0.02em">
+      <text x={58} y={59} fill={PALETTE.text} fontSize={19.5} fontWeight={700} letterSpacing="-0.02em">
         {title}
       </text>
-      <text x={42} y={79} fill={PALETTE.textSecondary} fontSize={13}>
+      <text x={58} y={77} fill={PALETTE.textSecondary} fontSize={12.5}>
         {subtitle}
       </text>
 
-      {/* Subtle official brand logo & tag */}
-      <OfficialLogoMark x={width - 186} y={24} size={28} />
-      <text x={width - 150} y={38} fill={PALETTE.text} fontFamily={FONTS.mono} fontSize={11.5} fontWeight={700}>
+      {/* Subtle top-right wordmark */}
+      <OfficialLogoMark x={width - 196} y={29} size={24} />
+      <text x={width - 164} y={41} fill={PALETTE.text} fontFamily={FONTS.mono} fontSize={11} fontWeight={700}>
         computer-use-lite
       </text>
-      <text x={width - 150} y={53} fill={PALETTE.textMuted} fontFamily={FONTS.mono} fontSize={10.5}>
+      <text x={width - 164} y={55} fill={PALETTE.textMuted} fontFamily={FONTS.mono} fontSize={10}>
         {`v${benchmarkData.release_version}`}
       </text>
 
-      {/* Proportionally spaced legend */}
+      {/* Clean legend */}
       {legend.length > 0 && (
-        <g transform="translate(42, 100)" fontSize={11.8} fontFamily={FONTS.sans}>
+        <g transform="translate(58, 102)" fontSize={11.5} fontFamily={FONTS.sans}>
           {legend.map((item) => {
             const xOff = legendCursor;
             const isWhisker = item.kind === "whisker";
             const glyphWidth = isWhisker ? 22 : 16;
-            legendCursor += Math.max(128, item.label.length * 6.3 + glyphWidth + 18);
+            legendCursor += Math.max(122, item.label.length * 6.4 + glyphWidth + 20);
             return (
               <g key={item.label} transform={`translate(${xOff}, 0)`}>
                 {isWhisker ? (
                   <g>
-                    <line x1={0} y1={-4} x2={16} y2={-4} stroke={item.color} strokeWidth={1.6} />
-                    <line x1={0} y1={-8} x2={0} y2={0} stroke={item.color} strokeWidth={1.6} />
-                    <line x1={16} y1={-8} x2={16} y2={0} stroke={item.color} strokeWidth={1.6} />
-                    <circle cx={8} cy={-4} r={2.3} fill={item.color} />
+                    <line x1={0} y1={-4} x2={16} y2={-4} stroke={item.color} strokeWidth={1.4} />
+                    <line x1={0} y1={-8} x2={0} y2={0} stroke={item.color} strokeWidth={1.4} />
+                    <line x1={16} y1={-8} x2={16} y2={0} stroke={item.color} strokeWidth={1.4} />
+                    <circle cx={8} cy={-4} r={2} fill={item.color} />
                   </g>
                 ) : (
                   <rect
@@ -174,39 +174,31 @@ export const FigureFrame: React.FC<FigureFrameProps> = ({
         </g>
       )}
 
-      {/* Subtle divider */}
-      <line x1={28} y1={headerBottom} x2={width - 28} y2={headerBottom} stroke={PALETTE.rule} strokeWidth={1} />
+      {/* Subtle header rule */}
+      <line x1={44} y1={headerBottom} x2={width - 44} y2={headerBottom} stroke={PALETTE.rule} strokeWidth={1} />
 
       {/* Chart body */}
       {children}
 
-      {/* Clean typographic footer */}
-      <line x1={28} y1={footerTop} x2={width - 28} y2={footerTop} stroke={PALETTE.rule} strokeWidth={1} />
+      {/* Clean compact editorial footer */}
+      <line x1={44} y1={footerTop} x2={width - 44} y2={footerTop} stroke={PALETTE.rule} strokeWidth={1} />
       {caveatLines.map((ln, idx) => (
-        <text key={ln} x={32} y={footerTop + 18 + idx * 15} fill={PALETTE.warnText} fontSize={11} fontWeight={600}>
+        <text key={ln} x={44} y={footerTop + 19 + idx * 16} fill={PALETTE.textSecondary} fontSize={11} fontWeight={500}>
           {ln}
         </text>
       ))}
       {methodLines.map((ln, idx) => (
         <text
           key={ln}
-          x={32}
-          y={footerTop + 20 + caveatLines.length * 15 + idx * 15}
-          fill={PALETTE.textSecondary}
-          fontSize={11}
+          x={44}
+          y={footerTop + 21 + caveatLines.length * 16 + idx * 15}
+          fill={PALETTE.textMuted}
+          fontFamily={FONTS.mono}
+          fontSize={10}
         >
           {ln}
         </text>
       ))}
-      <text
-        x={32}
-        y={footerTop + 22 + caveatLines.length * 15 + methodLines.length * 15}
-        fill={PALETTE.textMuted}
-        fontFamily={FONTS.mono}
-        fontSize={10.3}
-      >
-        {`Source: ${sourceRef}`}
-      </text>
     </svg>
   );
 };

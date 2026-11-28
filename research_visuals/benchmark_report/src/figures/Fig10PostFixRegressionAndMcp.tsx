@@ -123,9 +123,9 @@ export const Fig10PostFixRegressionAndMcp: React.FC = () => {
                   {bar.label}
                 </text>
                 <rect x={chartLeft} y={by + 2} width={bw} height={18} rx={3} fill={bar.fill} />
-                <line x1={loX} y1={wy} x2={hiX} y2={wy} stroke={PALETTE.ink} strokeWidth={1.3} />
-                <line x1={loX} y1={wy - 3} x2={loX} y2={wy + 3} stroke={PALETTE.ink} strokeWidth={1.3} />
-                <line x1={hiX} y1={wy - 3} x2={hiX} y2={wy + 3} stroke={PALETTE.ink} strokeWidth={1.3} />
+                <line x1={loX} y1={wy} x2={hiX} y2={wy} stroke={PALETTE.textSecondary} strokeWidth={1.3} />
+                <line x1={loX} y1={wy - 3} x2={loX} y2={wy + 3} stroke={PALETTE.textSecondary} strokeWidth={1.3} />
+                <line x1={hiX} y1={wy - 3} x2={hiX} y2={wy + 3} stroke={PALETTE.textSecondary} strokeWidth={1.3} />
                 <text x={chartLeft + chartWidth + 14} y={by + 13} fill={bar.textFill} fontFamily={FONTS.mono} fontSize={12} fontWeight={700}>
                   {`${bar.rate.toFixed(1)}%`}
                 </text>
@@ -140,8 +140,8 @@ export const Fig10PostFixRegressionAndMcp: React.FC = () => {
 
       {/* Honest Track B1 Live LLM Disclosure Panel */}
       <g transform="translate(36, 396)">
-        <rect width={888} height={60} rx={6} fill={PALETTE.warnTint} stroke={PALETTE.warnRule} strokeWidth={1.2} />
-        <rect x={14} y={14} width={96} height={32} rx={4} fill="#FFFFFF" stroke={PALETTE.warnRule} strokeWidth={1} />
+        <rect width={888} height={60} rx={6} fill={PALETTE.surface} stroke={PALETTE.rule} strokeWidth={1} />
+        <rect x={14} y={14} width={96} height={32} rx={4} fill={PALETTE.bg} stroke={PALETTE.axis} strokeWidth={1} />
         <text x={62} y={34} textAnchor="middle" fill={PALETTE.warnText} fontFamily={FONTS.mono} fontSize={11.5} fontWeight={800}>
           NOT_RUN
         </text>

@@ -12,63 +12,96 @@
 // from original source code; and must never remove, replace, falsify, or silently
 // rewrite provenance or copyright notices when reproducing or adapting code.
 // (This notice states provenance obligations, not a technical access barrier.)
+//
+// AI Modification Note: Refined FIG-03 into an uncluttered light-theme token chart
+// stating accurately that the gap vs Playwright remained open (+21.54% / +17.68%).
 import * as React from "react";
-import { HARDENED_ARM_IDS, HARDENED_ARM_META, fmtPct, hardenedSummary } from "../data";
+import { REMATCH_ARM_META, fmtPct, hardenedSummary, rematchSummary } from "../data";
 import { HorizontalComparisonChart } from "../components/SvgPrimitives";
 
 export const Fig03TokenEstimates: React.FC = () => {
-  const paired = hardenedSummary.paired_comparisons;
+  const mA = rematchSummary.arms.armA.metrics;
+  const mB = rematchSummary.arms.armB.metrics;
+  const mC = rematchSummary.arms.armC.metrics;
+  const pairedAC = rematchSummary.paired_comparisons.armA_vs_armC.metrics.total_tokens;
+  const pairedBC = rematchSummary.paired_comparisons.armB_vs_armC.metrics.total_tokens;
 
-  const detailMap: Record<(typeof HARDENED_ARM_IDS)[number], string> = {
-    armA: `$${hardenedSummary.arms.armA.metrics.provider_cost_usd.total.toFixed(2)} total · ${hardenedSummary.arms.armA.metrics.api_turns.total} API turns`,
-    armB: `old fdc92d9 re-run · $${hardenedSummary.arms.armB.metrics.provider_cost_usd.total.toFixed(2)} total`,
-    armC: `${fmtPct(paired.armA_vs_armC.metrics.total_tokens.aggregate_median_pct_diff)} vs A [CI sep] · ${fmtPct(paired.armB_vs_armC.metrics.total_tokens.aggregate_median_pct_diff)} vs B (non-sep)`,
-    armD: `${fmtPct(paired.armA_vs_armD.metrics.total_tokens.aggregate_median_pct_diff)} vs A [CI sep] · ${fmtPct(paired.armB_vs_armD.metrics.total_tokens.aggregate_median_pct_diff)} vs B [CI sep]`,
-    armE: `${fmtPct(paired.armA_vs_armE.metrics.total_tokens.aggregate_median_pct_diff)} vs A (non-sep) · ${fmtPct(paired.armB_vs_armE.metrics.total_tokens.aggregate_median_pct_diff)} vs B [CI sep]`,
-  };
+  const overallCVsA = ((mC.total_tokens.median - mA.total_tokens.median) / mA.total_tokens.median) * 100;
+  const overallCVsB = ((mC.total_tokens.median - mB.total_tokens.median) / mB.total_tokens.median) * 100;
+  const overallBVsA = ((mB.total_tokens.median - mA.total_tokens.median) / mA.total_tokens.median) * 100;
 
-  const rows = HARDENED_ARM_IDS.map((armId) => {
-    const t = hardenedSummary.arms[armId].metrics.total_tokens;
-    const meta = HARDENED_ARM_META[armId];
-    return {
-      label: meta.label,
-      sublabel: meta.sublabel,
-      value: t.median,
-      formattedValue: t.median.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-      detailLine: detailMap[armId],
-      accent: meta.accent,
-    };
-  });
+  const hA = hardenedSummary.arms.armA.metrics.total_tokens;
+  const hC = hardenedSummary.arms.armC.metrics.total_tokens;
+  const hD = hardenedSummary.arms.armD.metrics.total_tokens;
+  const hCVsA = hardenedSummary.paired_comparisons.armA_vs_armC.metrics.total_tokens;
+  const hDVsA = hardenedSummary.paired_comparisons.armA_vs_armD.metrics.total_tokens;
 
-  const cVsA = paired.armA_vs_armC.metrics.total_tokens;
-  const eVsB = paired.armB_vs_armE.metrics.total_tokens;
+  const rows = [
+    {
+      label: REMATCH_ARM_META.armA.label,
+      sublabel: `@playwright/mcp@0.0.86 · n=${mA.total_tokens.n}`,
+      value: mA.total_tokens.median,
+      formattedValue: `${mA.total_tokens.median.toLocaleString("en-US")} tok`,
+      detailLine: `$${mA.provider_cost_usd.total.toFixed(2)} total · $${mA.provider_cost_usd.median.toFixed(4)} med`,
+      accent: "armA" as const,
+    },
+    {
+      label: REMATCH_ARM_META.armB.label,
+      sublabel: `fdc92d9 · n=${mB.total_tokens.n}`,
+      value: mB.total_tokens.median,
+      formattedValue: `${mB.total_tokens.median.toLocaleString("en-US")} tok`,
+      detailLine: `${fmtPct(overallBVsA)} vs Playwright · $${mB.provider_cost_usd.total.toFixed(2)} total`,
+      accent: "armB" as const,
+    },
+    {
+      label: REMATCH_ARM_META.armC.label,
+      sublabel: `333c257 · n=${mC.total_tokens.n}* ($${mC.provider_cost_usd.total.toFixed(2)})`,
+      value: mC.total_tokens.median,
+      formattedValue: `${mC.total_tokens.median.toLocaleString("en-US")} tok`,
+      detailLine: `${fmtPct(overallCVsA)} vs PW (${fmtPct(pairedAC.aggregate_median_pct_diff)} paired) · ${fmtPct(overallCVsB)} vs 0.1`,
+      accent: "armC" as const,
+    },
+    {
+      label: "CUL 1f3976f (180-run)",
+      sublabel: `hardened armC · n=${hC.n}`,
+      value: hC.median,
+      formattedValue: `${hC.median.toLocaleString("en-US")} tok`,
+      detailLine: `${fmtPct(hCVsA.aggregate_median_pct_diff)} vs 180-run PW (${hA.median.toLocaleString("en-US")})`,
+      accent: "armD" as const,
+      isHistory: true,
+    },
+    {
+      label: "CUL Diff armD (180-run)",
+      sublabel: `hardened armD · n=${hD.n}`,
+      value: hD.median,
+      formattedValue: `${hD.median.toLocaleString("en-US")} tok`,
+      detailLine: `${fmtPct(hDVsA.aggregate_median_pct_diff)} vs 180-run PW`,
+      accent: "armE" as const,
+      isHistory: true,
+    },
+  ];
 
   return (
     <HorizontalComparisonChart
       figureNumber="FIG-03"
-      title="Median Total Conversation Tokens Across 5 Arms (N = 180)"
-      subtitle="Exact Codex rollout input + output tokens per run; lower consumes less context"
+      title="Median Total Conversation Tokens"
+      subtitle={`Primary metric · gap vs Playwright not closed (+${overallCVsA.toFixed(2)}% overall; +${pairedAC.median_diff.toLocaleString("en-US")} paired CI [+${pairedAC.median_diff_ci95[0].toLocaleString("en-US")}, +${pairedAC.median_diff_ci95[1].toLocaleString("en-US")}])`}
       units="tokens"
-      sampleSize={`n=${hardenedSummary.scored_runs_count} runs (36 per arm)`}
-      axisMax={260000}
-      ticks={[0, 50000, 100000, 150000, 200000, 250000]}
+      sampleSize={`n=${rematchSummary.scored_runs_count} rematch + historical 180-run`}
+      axisMax={215_000}
+      ticks={[0, 50_000, 100_000, 150_000, 200_000]}
       formatTick={(v) => `${Math.round(v / 1000)}k`}
-      directionCue={`armC +${cVsA.aggregate_median_pct_diff.toFixed(2)}% vs armA (${cVsA.target_lower_count}W/${cVsA.target_higher_count}L)  |  armE ${eVsB.aggregate_median_pct_diff.toFixed(2)}% vs armB (${eVsB.target_lower_count}W/${eVsB.target_higher_count}L)`}
-      calloutBadge={{
-        tone: "warn",
-        text: "Regressions first: armC (+47.80%, CI [+33.1k, +79.5k]) > armA. Vs old armB: armE act_batch (-32.72%, CI sep) & armD diff (-23.83%, CI sep) save tokens; armC (-17.72%) crosses zero.",
-      }}
+      directionCue={`Lower is cheaper  |  CUL 0.2 cut ${pairedBC.median_diff.toLocaleString("en-US")} vs 0.1`}
       rows={rows}
       legend={[
-        { label: "Arm A Playwright", color: HARDENED_ARM_META.armA.color },
-        { label: "Arm B Old fdc92d9", color: HARDENED_ARM_META.armB.color },
-        { label: "Arm C Default (+47.80%)", color: HARDENED_ARM_META.armC.color },
-        { label: "Arm D Diff", color: HARDENED_ARM_META.armD.color },
-        { label: "Arm E Batch (-32.72% vs B)", color: HARDENED_ARM_META.armE.color },
+        { label: "Playwright (armA)", color: "#64748B" },
+        { label: "CUL 0.1 (armB)", color: "#94A3B8" },
+        { label: "CUL 0.2 Default (armC)", color: "#059669" },
+        { label: "Prior 180-run (1f3976f)", color: "#CBD5E1" },
       ]}
-      methodologyNote={`10,000-resample paired bootstrap CI (seed ${hardenedSummary.seed}). Provider Turn-1 <25k vs >=25k bimodal cache regime also shifted arm medians.`}
-      sourceRef="benchmarks/results/2026-11-28-hardened/analysis_summary.json | REPORT.md s3 & s5"
-      caveatText="armC required list_sessions() + discover() (+36 turns), SafetyPolicy confirmation (+9 on b01), and 200 API turns vs armA 159 (which used browser_run_code_unsafe 12x)."
+      methodologyNote="Exact provider tokens summed over Responses API turns (~30.1k base step-0 prompt per turn)."
+      sourceRef="2026-11-28-cul02-rematch & 2026-11-28-hardened analysis_summary.json"
+      caveatText="*n=32 complete streams on armC (b03_2 passes with 157,177 -> n=33 med 158,170); armA used browser_run_code_unsafe 12x vs CUL_ENABLE_RUN_JS=0."
     />
   );
 };

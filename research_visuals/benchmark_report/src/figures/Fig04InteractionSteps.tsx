@@ -12,61 +12,77 @@
 // from original source code; and must never remove, replace, falsify, or silently
 // rewrite provenance or copyright notices when reproducing or adapting code.
 // (This notice states provenance obligations, not a technical access barrier.)
+//
+// AI Modification Note: Refined FIG-04 into a clean light-theme steps & API turns
+// chart highlighting the 14/36 list_sessions calls on rematch armC.
 import * as React from "react";
-import { HARDENED_ARM_IDS, HARDENED_ARM_META, hardenedSummary } from "../data";
+import { REMATCH_ARM_META, hardenedSummary, rematchSummary } from "../data";
 import { HorizontalComparisonChart } from "../components/SvgPrimitives";
 
 export const Fig04InteractionSteps: React.FC = () => {
-  const paired = hardenedSummary.paired_comparisons;
+  const aA = rematchSummary.arms.armA.metrics;
+  const aB = rematchSummary.arms.armB.metrics;
+  const aC = rematchSummary.arms.armC.metrics;
+  const hC = hardenedSummary.arms.armC.metrics;
+  const stepDiff = rematchSummary.paired_comparisons.armA_vs_armC.metrics.steps;
 
-  const detailMap: Record<(typeof HARDENED_ARM_IDS)[number], string> = {
-    armA: `${hardenedSummary.arms.armA.metrics.steps.total} steps · ${hardenedSummary.arms.armA.metrics.api_turns.total} API turns (0 session list)`,
-    armB: `${hardenedSummary.arms.armB.metrics.steps.total} steps · ${hardenedSummary.arms.armB.metrics.api_turns.total} API turns (max 9)`,
-    armC: `+1.0 step/+1.0 turn vs A [CI sep] · ${hardenedSummary.arms.armC.metrics.api_turns.total} turns`,
-    armD: `${hardenedSummary.arms.armD.metrics.steps.total} steps · ${hardenedSummary.arms.armD.metrics.api_turns.total} turns (+1.0 vs A)`,
-    armE: `${hardenedSummary.arms.armE.metrics.steps.total} steps · ${hardenedSummary.arms.armE.metrics.api_turns.total} turns (36 batched ops)`,
-  };
-
-  const rows = HARDENED_ARM_IDS.map((armId) => {
-    const s = hardenedSummary.arms[armId].metrics.steps;
-    const t = hardenedSummary.arms[armId].metrics.api_turns;
-    const meta = HARDENED_ARM_META[armId];
-    return {
-      label: meta.label,
-      sublabel: meta.sublabel,
-      value: s.median,
-      formattedValue: `${s.median.toFixed(1)} steps · ${t.median.toFixed(1)} turns`,
-      detailLine: detailMap[armId],
-      accent: meta.accent,
-    };
-  });
-
-  const stepDiff = paired.armA_vs_armC.metrics.steps;
+  const rows = [
+    {
+      label: REMATCH_ARM_META.armA.label,
+      sublabel: `${aA.steps.total} calls · ${aA.api_turns.total} API turns`,
+      value: aA.steps.median,
+      formattedValue: `${aA.steps.median.toFixed(1)} steps · ${aA.api_turns.median.toFixed(1)} turns`,
+      detailLine: "12x run_code_unsafe · 0 list_sessions",
+      accent: "armA" as const,
+    },
+    {
+      label: REMATCH_ARM_META.armB.label,
+      sublabel: `${aB.steps.total} calls · ${aB.api_turns.total} API turns`,
+      value: aB.steps.median,
+      formattedValue: `${aB.steps.median.toFixed(1)} steps · ${aB.api_turns.median.toFixed(1)} turns`,
+      detailLine: "36/36 list_sessions · legacy discover()",
+      accent: "armB" as const,
+    },
+    {
+      label: REMATCH_ARM_META.armC.label,
+      sublabel: `${aC.steps.total} steps · ${aC.api_turns.total} API turns`,
+      value: aC.steps.median,
+      formattedValue: `${aC.steps.median.toFixed(1)} steps · ${aC.api_turns.median.toFixed(1)} turns`,
+      detailLine: "14/36 list_sessions · 11 act_batch",
+      accent: "armC" as const,
+    },
+    {
+      label: "CUL 1f3976f (180-run)",
+      sublabel: `${hC.steps.total} steps · ${hC.api_turns.total} API turns`,
+      value: hC.steps.median,
+      formattedValue: `${hC.steps.median.toFixed(1)} steps · ${hC.api_turns.median.toFixed(1)} turns`,
+      detailLine: "36/36 list_sessions · prior baseline",
+      accent: "armD" as const,
+      isHistory: true,
+    },
+  ];
 
   return (
     <HorizontalComparisonChart
       figureNumber="FIG-04"
-      title="Median Agent Tool Steps & API Turns (5 Arms, N = 180)"
-      subtitle="Bar length shows median MCP tool calls; label pairs steps and total LLM API turns per run"
-      units="steps (tool calls)"
-      sampleSize={`n=${hardenedSummary.scored_runs_count} runs (36 per arm)`}
-      axisMax={6}
-      ticks={[0, 1, 2, 3, 4, 5, 6]}
+      title="Median Tool Calls & LLM API Turns"
+      subtitle={`Rematch protocol ${rematchSummary.protocol_sha256.slice(0, 8)} · each extra round trip incurs ~30.1k step-0 input tokens`}
+      units="steps"
+      sampleSize={`n=${rematchSummary.scored_runs_count} rematch + historical 1f3976f`}
+      axisMax={5}
+      ticks={[0, 1, 2, 3, 4, 5]}
       formatTick={(v) => `${v}`}
-      directionCue={`Fewer round trips is lighter  |  armC +${stepDiff.median_diff.toFixed(1)} step & +1.0 API turn vs armA (CI sep)`}
-      calloutBadge={{
-        tone: "neutral",
-        text: "Why armC took +1 step / +1 turn: 36/36 list_sessions() calls (vs armA 0) + 9/9 Place Order SafetyPolicy confirms on b01; armA used browser_run_code_unsafe 12x.",
-      }}
+      directionCue={`Fewer calls is cheaper  |  armC +${stepDiff.median_diff.toFixed(1)} step vs Playwright`}
       rows={rows}
       legend={[
-        { label: "Arm A Playwright (2.5 steps / 4.0 turns)", color: HARDENED_ARM_META.armA.color },
-        { label: "Arm B Old fdc92d9 (4.0 / 6.0)", color: HARDENED_ARM_META.armB.color },
-        { label: "Arm C-E CUL 1f3976f (3.0-3.5 / 5.0-5.5)", color: HARDENED_ARM_META.armC.color },
+        { label: "Playwright (2.0 / 4.0)", color: "#64748B" },
+        { label: "CUL 0.1 (4.0 / 6.0)", color: "#94A3B8" },
+        { label: "CUL 0.2 Default (3.0 / 5.0)", color: "#059669" },
+        { label: "Prior 180-run (1f3976f)", color: "#CBD5E1" },
       ]}
-      methodologyNote="Steps count top-level MCP tool calls; one act_batch call counts as 1 step (36 sub-actions recorded in 12/36 armE runs)."
-      sourceRef="benchmarks/results/2026-11-28-hardened/analysis_summary.json | REPORT.md s3 & s6.1"
-      caveatText="armD reached max 11 steps / 13 turns on b03_scrolled_target_armD_3 after overshooting scroll offsets."
+      methodologyNote="Top-level MCP tool calls per run; 11 act_batch calls executed 39 sub-actions on rematch armC."
+      sourceRef="2026-11-28-cul02-rematch/analysis_summary.json & raw/runs/*.json"
+      caveatText="14/36 armC runs still called list_sessions(); armA ran 12 browser_run_code_unsafe multi-step scripts while CUL_ENABLE_RUN_JS=0."
     />
   );
 };

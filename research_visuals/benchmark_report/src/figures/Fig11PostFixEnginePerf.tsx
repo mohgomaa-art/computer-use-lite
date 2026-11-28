@@ -101,7 +101,7 @@ export const Fig11PostFixEnginePerf: React.FC = () => {
                 <text x={0} y={10} fill={PALETTE.textSecondary} fontSize={11} fontWeight={600}>
                   {b.label}
                 </text>
-                <rect x={0} y={16} width={200} height={18} rx={3} fill="#FFFFFF" stroke={PALETTE.rule} strokeWidth={0.8} />
+                <rect x={0} y={16} width={200} height={18} rx={3} fill={PALETTE.surfaceSubtle} stroke={PALETTE.rule} strokeWidth={0.8} />
                 <rect x={0} y={16} width={bw} height={18} rx={3} fill={b.fill} />
                 <text x={206} y={29} fill={b.text} fontFamily={FONTS.mono} fontSize={11} fontWeight={700}>
                   {p.unit === "ms" ? `${b.val.toFixed(1)}` : `${b.val}`}
@@ -110,7 +110,7 @@ export const Fig11PostFixEnginePerf: React.FC = () => {
             );
           })}
 
-          <rect x={16} y={244} width={244} height={30} rx={4} fill="#FFFFFF" stroke={PALETTE.rule} strokeWidth={1} />
+          <rect x={16} y={244} width={244} height={30} rx={4} fill={PALETTE.bg} stroke={PALETTE.rule} strokeWidth={1} />
           <text x={24} y={263} fill={PALETTE.culDark} fontFamily={FONTS.mono} fontSize={10.2} fontWeight={700}>
             {p.note}
           </text>

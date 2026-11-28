@@ -5,58 +5,58 @@
   "figures": [
     {
       "id": "FIG-01",
-      "title": "Browser Task Success Rate (5 Arms)",
+      "title": "Browser Task Success Rate (108-Run Rematch & History)",
       "units": "%",
-      "sample_size": "n=180 runs (36 per arm A–E)",
+      "sample_size": "n=108 rematch (36/arm A–C) + historical",
       "source_tsx": "research_visuals/benchmark_report/src/figures/Fig01BrowserSuccess.tsx",
       "svg_path": "docs/assets/benchmarks/fig-01-browser-success.svg",
       "png_path": "docs/assets/benchmarks/fig-01-browser-success.png",
-      "data_source": "benchmarks/results/2026-11-28-hardened/analysis_summary.json#arms",
-      "svg_sha256": "6aefc5fd8ac22058474929602a6cd9960b8a1fdc9a1408a18f6cab407d1a36f6"
+      "data_source": "benchmarks/results/2026-11-28-cul02-rematch/analysis_summary.json#arms",
+      "svg_sha256": "fd977bb1e629ff70739a33faec921933097732bd6b254230b74248864c714a06"
     },
     {
       "id": "FIG-02",
-      "title": "Median End-to-End Task Wall Time (5 Arms)",
+      "title": "End-to-End Task Wall Time (Confounded, 108-Run Rematch & History)",
       "units": "seconds",
-      "sample_size": "n=180 runs (36 per arm A–E)",
+      "sample_size": "n=108 rematch (36/arm A–C) + historical",
       "source_tsx": "research_visuals/benchmark_report/src/figures/Fig02WallTime.tsx",
       "svg_path": "docs/assets/benchmarks/fig-02-wall-time.svg",
       "png_path": "docs/assets/benchmarks/fig-02-wall-time.png",
-      "data_source": "benchmarks/results/2026-11-28-hardened/analysis_summary.json#arms.*.metrics.wall_ms",
-      "svg_sha256": "4dbbb65c4d2075c75571f545c04cc63b9d75d271f6e42be07418d9ca316eb6ee"
+      "data_source": "benchmarks/results/2026-11-28-cul02-rematch/analysis_summary.json#arms.*.metrics.wall_ms",
+      "svg_sha256": "a2273a85fff1ef2f8072220cb13f4547041da5182ec732bb88fac2f05328524a"
     },
     {
       "id": "FIG-03",
-      "title": "Median Total Tokens (5 Arms, Measured Harness)",
+      "title": "Median Total Tokens (108-Run Rematch & History)",
       "units": "tokens",
-      "sample_size": "n=180 runs (36 per arm A–E)",
+      "sample_size": "n=108 rematch (n=32 armC complete) + historical",
       "source_tsx": "research_visuals/benchmark_report/src/figures/Fig03TokenEstimates.tsx",
       "svg_path": "docs/assets/benchmarks/fig-03-token-estimates.svg",
       "png_path": "docs/assets/benchmarks/fig-03-token-estimates.png",
-      "data_source": "benchmarks/results/2026-11-28-hardened/analysis_summary.json#arms.*.metrics.total_tokens",
-      "svg_sha256": "b612976b6f75e18e70c61f530bc89378039750ee52dd79c1a233c7ffb1411c68"
+      "data_source": "benchmarks/results/2026-11-28-cul02-rematch/analysis_summary.json#arms.*.metrics.total_tokens",
+      "svg_sha256": "e4e5ffc4b566cc2cd13f59e1cebaed52fe5e798f289121e590ebfb975152addf"
     },
     {
       "id": "FIG-04",
-      "title": "Median Agent Steps & API Turns (5 Arms)",
+      "title": "Median Agent Steps & API Turns (108-Run Rematch & History)",
       "units": "steps & turns",
-      "sample_size": "n=180 runs (36 per arm A–E)",
+      "sample_size": "n=108 rematch (36/arm A–C) + historical",
       "source_tsx": "research_visuals/benchmark_report/src/figures/Fig04InteractionSteps.tsx",
       "svg_path": "docs/assets/benchmarks/fig-04-interaction-steps.svg",
       "png_path": "docs/assets/benchmarks/fig-04-interaction-steps.png",
-      "data_source": "benchmarks/results/2026-11-28-hardened/analysis_summary.json#arms.*.metrics.steps",
-      "svg_sha256": "48465ba02e96f8c499a9ef813bd57df16468493af8eaed60c4448a41f71fa5af"
+      "data_source": "benchmarks/results/2026-11-28-cul02-rematch/analysis_summary.json#arms.*.metrics.steps",
+      "svg_sha256": "1f90335c9b8b9829ae581823b69730964a12431887371f66d2ab03a252e0b7fc"
     },
     {
       "id": "FIG-05",
-      "title": "Observation Images Sent Across 180 Runs (False DOM PNGs -> 0)",
-      "units": "images",
-      "sample_size": "n=180 runs (36 per arm A–E)",
+      "title": "Observation Images & Text Footprint (108-Run Rematch & History)",
+      "units": "images & chars",
+      "sample_size": "n=108 rematch + historical",
       "source_tsx": "research_visuals/benchmark_report/src/figures/Fig05ObservationSize.tsx",
       "svg_path": "docs/assets/benchmarks/fig-05-observation-size.svg",
       "png_path": "docs/assets/benchmarks/fig-05-observation-size.png",
-      "data_source": "benchmarks/results/2026-11-28-hardened/analysis_summary.json#arms.*.token_decomposition.observation_sizes",
-      "svg_sha256": "c1355826d105b9a1ea8323f1abaa5ffb5bce84768388a4e33bafb31c86dbd97f"
+      "data_source": "benchmarks/results/2026-11-28-cul02-rematch/analysis_summary.json#arms.*.token_decomposition.observation_sizes",
+      "svg_sha256": "b0210314ec83760f7e8ecbc15da5f07d0111ba00289ab6a7f37b1e9c54b62b02"
     },
     {
       "id": "FIG-06",
@@ -67,7 +67,7 @@
       "svg_path": "docs/assets/benchmarks/fig-06-windows-tests.svg",
       "png_path": "docs/assets/benchmarks/fig-06-windows-tests.png",
       "data_source": "research_archive/benchmark_publication/benchmark_data.json#windows_test_suite",
-      "svg_sha256": "3b9112169e693ebfd686cbac15ac3c6cbe36be3a01ed2b3cf050a6289fca7417"
+      "svg_sha256": "c14e1d35478752b938d2059140e29d870c73b8d66ebc35c6eb1fc4c68d6fe482"
     },
     {
       "id": "FIG-07",
@@ -78,7 +78,7 @@
       "svg_path": "docs/assets/benchmarks/fig-07-desktop-pilot-status.svg",
       "png_path": "docs/assets/benchmarks/fig-07-desktop-pilot-status.png",
       "data_source": "research_archive/benchmark_publication/benchmark_data.json#desktop_pilot_status",
-      "svg_sha256": "c1307a4f07ffe1bdaa7112fb613f0b16020aedd47ec77a730d25f973fe71dee1"
+      "svg_sha256": "cdce6edc2ae9eaa275e65070f2165d25cd704c7c00dd5fdfcfea93d6965ace1a"
     },
     {
       "id": "FIG-08",
@@ -89,7 +89,7 @@
       "svg_path": "docs/assets/benchmarks/fig-08-architecture.svg",
       "png_path": "docs/assets/benchmarks/fig-08-architecture.png",
       "data_source": "research_archive/benchmark_publication/benchmark_data.json#architecture_pipeline",
-      "svg_sha256": "990bb5f4ee2caf0d673bfca65bf4abcea98cfddef129955a4465b8a130ac2ab0"
+      "svg_sha256": "0e18d6cca09ef600d8dd9c3ac76d0d43ca3aeb31f4bec4c63748066612e57184"
     },
     {
       "id": "FIG-09",
@@ -100,7 +100,7 @@
       "svg_path": "docs/assets/benchmarks/fig-09-security-findings.svg",
       "png_path": "docs/assets/benchmarks/fig-09-security-findings.png",
       "data_source": "research_archive/benchmark_publication/benchmark_data.json#security_and_reliability_findings",
-      "svg_sha256": "5647bf4919d2d3b47e85e3b014b6e14745fa0762636f45b8b8311f9c0852b61b"
+      "svg_sha256": "a88fdae8cfcd2f2ecb0e0567c36317301129268fe3645be5c0da17e1e84289e2"
     },
     {
       "id": "FIG-10",
@@ -111,7 +111,7 @@
       "svg_path": "docs/assets/benchmarks/fig-10-post-fix-regression-mcp.svg",
       "png_path": "docs/assets/benchmarks/fig-10-post-fix-regression-mcp.png",
       "data_source": "research_archive/benchmark_publication/benchmark_data.json#post_fix_evaluation",
-      "svg_sha256": "36876e047b626cf3ed37eaad11e2ffbffaf219c91e72dd5bc57171a6ec373751"
+      "svg_sha256": "808da711d3b4f4e0ef0a168a98ecee7b3ab33a3c70d93dfc18bbce1270c8bae2"
     },
     {
       "id": "FIG-11",
@@ -122,7 +122,7 @@
       "svg_path": "docs/assets/benchmarks/fig-11-post-fix-engine-perf.svg",
       "png_path": "docs/assets/benchmarks/fig-11-post-fix-engine-perf.png",
       "data_source": "research_archive/benchmark_publication/benchmark_data.json#post_fix_evaluation.track_c_perf_n10",
-      "svg_sha256": "a242a4868ae9d96542c96b89a600dda42b2883c4f4c5892a14905df5e73a3eed"
+      "svg_sha256": "a13c29f743b67d771fc23f22cf1820536b22829084c05a1cde821029d979a9b4"
     }
   ]
 }

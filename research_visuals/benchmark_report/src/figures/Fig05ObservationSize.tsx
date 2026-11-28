@@ -12,56 +12,76 @@
 // from original source code; and must never remove, replace, falsify, or silently
 // rewrite provenance or copyright notices when reproducing or adapting code.
 // (This notice states provenance obligations, not a technical access barrier.)
+//
+// AI Modification Note: Refined FIG-05 into a clean light-theme observation image
+// and text footprint chart from rematch and hardened decomposition metrics.
 import * as React from "react";
-import { HARDENED_ARM_IDS, HARDENED_ARM_META, hardenedSummary } from "../data";
+import { REMATCH_ARM_META, hardenedSummary, rematchSummary } from "../data";
 import { HorizontalComparisonChart } from "../components/SvgPrimitives";
 
 export const Fig05ObservationSize: React.FC = () => {
-  const detailMap: Record<(typeof HARDENED_ARM_IDS)[number], string> = {
-    armA: `5 browser_take_screenshot · ${hardenedSummary.arms.armA.token_decomposition.observation_sizes.ALL_CALLS.total_obs_image_b64_bytes.toLocaleString("en-US")} b64 B · med ${hardenedSummary.arms.armA.token_decomposition.observation_sizes.ALL_CALLS.median_obs_chars} ch`,
-    armB: "46 bogus DOM PNGs (b01-b11) + 6 b12 · 753,056 b64 B",
-    armC: "0 bogus DOM PNGs · 4 b12 canvas only · med 239 ch",
-    armD: "0 bogus DOM PNGs · 3 b12 only · 24 MODE:diff med 143 ch",
-    armE: "0 bogus DOM PNGs · 5 b12 canvas only · med 240 ch",
-  };
+  const oA = rematchSummary.arms.armA.token_decomposition.observation_sizes.ALL_CALLS;
+  const oB = rematchSummary.arms.armB.token_decomposition.observation_sizes.ALL_CALLS;
+  const oC = rematchSummary.arms.armC.token_decomposition.observation_sizes.ALL_CALLS;
+  const hC = hardenedSummary.arms.armC.token_decomposition.observation_sizes.ALL_CALLS;
 
-  const rows = HARDENED_ARM_IDS.map((armId) => {
-    const obs = hardenedSummary.arms[armId].token_decomposition.observation_sizes.ALL_CALLS;
-    const meta = HARDENED_ARM_META[armId];
-    return {
-      label: meta.label,
-      sublabel: `${obs.calls} total tool calls`,
-      value: obs.total_obs_images,
-      formattedValue: `${obs.total_obs_images} images`,
-      detailLine: detailMap[armId],
-      accent: meta.accent,
-    };
-  });
+  const rows = [
+    {
+      label: REMATCH_ARM_META.armA.label,
+      sublabel: `rematch · ${oA.calls} calls`,
+      value: oA.total_obs_images,
+      formattedValue: `${oA.total_obs_images} images`,
+      detailLine: `${oA.total_obs_chars.toLocaleString("en-US")} text ch · med ${oA.median_obs_chars} ch`,
+      accent: "armA" as const,
+    },
+    {
+      label: REMATCH_ARM_META.armB.label,
+      sublabel: `fdc92d9 · ${oB.calls} calls`,
+      value: oB.total_obs_images,
+      formattedValue: `${oB.total_obs_images} images`,
+      detailLine: `${oB.total_obs_image_b64_bytes.toLocaleString("en-US")} B (false DOM PNGs)`,
+      accent: "armB" as const,
+    },
+    {
+      label: REMATCH_ARM_META.armC.label,
+      sublabel: `333c257 · ${oC.calls} calls`,
+      value: oC.total_obs_images,
+      formattedValue: `${oC.total_obs_images} images`,
+      detailLine: `0 false DOM PNGs · ${oC.total_obs_chars.toLocaleString("en-US")} text ch`,
+      accent: "armC" as const,
+    },
+    {
+      label: "CUL 1f3976f (180-run)",
+      sublabel: `hardened · ${hC.calls} calls`,
+      value: hC.total_obs_images,
+      formattedValue: `${hC.total_obs_images} images`,
+      detailLine: `0 false DOM PNGs · med ${hC.median_obs_chars} ch`,
+      accent: "armD" as const,
+      isHistory: true,
+    },
+  ];
 
   return (
     <HorizontalComparisonChart
       figureNumber="FIG-05"
-      title="Observation Images Sent & False DOM PNG Elimination (N = 180)"
-      subtitle="Old fdc92d9 (armB) attached 46 spurious 1280x720 DOM screenshots; hardened 1f3976f (armC-E) sent 0 on DOM"
-      units="total images sent"
-      sampleSize={`n=${hardenedSummary.scored_runs_count} runs (36 per arm)`}
-      axisMax={55}
+      title="Observation Images & Text Footprint"
+      subtitle="CUL 0.2 keeps bogus DOM PNGs at zero, though repeated full element maps total 76,371 chars"
+      units="images"
+      sampleSize={`n=${rematchSummary.scored_runs_count} rematch + historical 1f3976f`}
+      axisMax={52}
       ticks={[0, 10, 20, 30, 40, 50]}
       formatTick={(v) => `${v}`}
-      directionCue="Lower unnecessary image waste is better  |  b01-b11 DOM false PNGs: 46 (armB) -> 0 (armC-E)"
-      calloutBadge={{
-        tone: "positive",
-        text: "Image bug eliminated (46 -> 0 on DOM tasks) via [data-cul-overlay] exclusion + unchanged-crop skip. Still, armC total multi-turn tokens stayed +47.80% vs armA.",
-      }}
+      directionCue="Lower unnecessary image waste is better"
       rows={rows}
       legend={[
-        { label: "Arm A Screenshots (5)", color: HARDENED_ARM_META.armA.color },
-        { label: "Arm B Old Bug (52: 46 false DOM)", color: HARDENED_ARM_META.armB.color },
-        { label: "Arm C-E Hardened (0 false DOM, 3-5 b12 canvas)", color: HARDENED_ARM_META.armC.color },
+        { label: "Playwright (4)", color: "#64748B" },
+        { label: "CUL 0.1 Bug (46 bogus)", color: "#94A3B8" },
+        { label: "CUL 0.2 (0 bogus, 5 b12)", color: "#059669" },
+        { label: "Prior 180-run (1f3976f)", color: "#CBD5E1" },
       ]}
-      methodologyNote="Counted directly from per-tool obs_images and obs_image_b64_bytes across all 638 MCP tool calls in raw/runs/*.json."
-      sourceRef="benchmarks/results/2026-11-28-hardened/analysis_summary.json#token_decomposition"
-      caveatText="Eliminating 46 bogus PNGs trimmed context spikes (+23,181 tok max jump in armB) but did not beat armA total tokens because armC ran +41 more API turns (200 vs 159)."
+      methodologyNote="Measured across obs_images and obs_chars in raw MCP tool observations."
+      sourceRef="2026-11-28-cul02-rematch/analysis_summary.json#token_decomposition"
+      caveatText="b12_armC_2 missed blind_0.png via pre-open IMAGES_UNCHANGED:true (fixed on fix/cul02-first-obs-image)."
     />
   );
 };

@@ -50,10 +50,10 @@ export const Fig07DesktopPilotStatus: React.FC = () => {
     >
       {/* Left-accent notice strip */}
       <g transform="translate(36, 130)">
-        <rect width={888} height={30} rx={4} fill={PALETTE.warnTint} />
-        <rect width={3} height={30} rx={1.5} fill={PALETTE.warnAccent} />
-        <text x={14} y={19} fill={PALETTE.warnText} fontSize={12} fontWeight={700}>
-          STATUS NOTICE: Supervised desktop pilot is unfinished. Only CUL T1 (2/2) completed; head-to-head Native vs CUL scores do NOT exist.
+        <rect width={888} height={30} rx={4} fill={PALETTE.surface} stroke={PALETTE.rule} strokeWidth={1} />
+        <rect width={3} height={30} rx={1.5} fill={PALETTE.baseline} />
+        <text x={14} y={19} fill={PALETTE.textSecondary} fontSize={11.8} fontWeight={600}>
+          Status: Supervised desktop pilot is unfinished. Only CUL T1 (2/2) completed; head-to-head Native vs CUL scores do not exist.
         </text>
       </g>
 
