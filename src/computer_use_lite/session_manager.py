@@ -457,6 +457,8 @@ class SessionManager:
         include_static_text: bool = False,
         skip_unchanged_images: bool = True,
         mode: str = "full",
+        ground_blind: bool = False,
+        detect_density_gap: bool = False,
         worker: _SessionWorker | None = None,
     ) -> dict:
         line_map = api.discover_interactables(
@@ -465,12 +467,14 @@ class SessionManager:
             filter_query=filter_query,
             include_static_text=include_static_text,
             mode=mode,
+            ground_blind=ground_blind,
+            detect_density_gap=detect_density_gap,
         )
         images = []
         image_hashes: list[tuple[tuple, str]] = []
         if include_blind_images and api.regions:
             for region in api.regions[:MAX_INLINE_BLIND_IMAGES]:
-                crop_path = region.get("crop")
+                crop_path = region.get("som_crop") if ground_blind and region.get("som_crop") else region.get("crop")
                 if not crop_path:
                     continue
                 p = Path(crop_path)
@@ -765,6 +769,8 @@ class SessionManager:
         include_static_text: bool = False,
         skip_unchanged_images: bool = True,
         mode: str = "full",
+        ground_blind: bool = False,
+        detect_density_gap: bool = False,
     ) -> dict:
         worker = self._get_worker(session_id)
         bounded_max = max(1, min(int(max_elements), 300))
@@ -781,6 +787,8 @@ class SessionManager:
                     include_static_text=include_static_text,
                     skip_unchanged_images=skip_unchanged_images,
                     mode=mode,
+                    ground_blind=ground_blind,
+                    detect_density_gap=detect_density_gap,
                     worker=worker,
                 ),
             )
@@ -789,6 +797,29 @@ class SessionManager:
             return out
 
         return await worker.call(op, timeout=45.0)
+
+    async def ground_region(
+        self,
+        session_id: str,
+        region_index: int | None = None,
+        render_som: bool = True,
+        parser=None,
+    ) -> dict:
+        """Run visual Set-of-Marks grounding on cached blind regions inside session worker."""
+        worker = self._get_worker(session_id)
+
+        def op(_sess, api: Api) -> dict:
+            out = api.ground_blind_regions(region_index=region_index, parser=parser, render_som=render_som)
+            return {
+                "ok": True,
+                "provider": out["provider"],
+                "marks": out["marks"],
+                "stats": out["stats"],
+                "som_paths": out["som_paths"],
+                "revision": api.resolver.revision,
+            }
+
+        return await worker.call(op, timeout=30.0)
 
     async def find(
         self,
@@ -1137,21 +1168,48 @@ class SessionManager:
     async def click_at(
         self,
         session_id: str,
-        x: int,
-        y: int,
+        x: int | None = None,
+        y: int | None = None,
         button: str = "left",
         clicks: int = 1,
         auto_discover: bool = False,
         intent: str | None = None,
         confirm: bool = False,
+        mark_id: str | None = None,
     ) -> dict:
+        if mark_id is not None:
+            worker = self._get_worker(session_id)
+
+            def op_mark(sess, api: Api) -> dict:
+                res = api.click_mark(
+                    mark_id,
+                    button=button,
+                    clicks=int(clicks),
+                    intent=intent,
+                    confirm=confirm,
+                )
+                self._attach_tab_delta(res, sess)
+                self._sync_browser_target(worker, sess)
+                if auto_discover:
+                    res["discovery"] = self._discover_inside_worker(api, worker=worker)
+                return res
+
+            return await worker.call(op_mark, timeout=20.0)
+
+        if x is None or y is None:
+            raise ValueError("Provide either (x, y) pixel coordinates or a grounded mark_id.")
         policy = safety_policy.enforce_action_policy("click_at", target_name=f"{x},{y}", intent=intent, confirm=confirm)
         worker = self._get_worker(session_id)
 
         def op(sess, api: Api) -> dict:
             info = sess.click_coordinate(int(x), int(y), button=button, clicks=int(clicks))
             new_rev = api.invalidate_revision("click_at", detail=f"{x},{y}", intent=intent, tier=policy["tier"])
-            res = {"ok": True, **info, "revision": new_rev}
+            res = {
+                "ok": True,
+                **info,
+                "revision": new_rev,
+                "visual_fallback_notice": "Visual coordinate fallback (click_at); prefer act(element_id) or mark_id inside blind regions.",
+            }
             self._attach_tab_delta(res, sess)
             self._sync_browser_target(worker, sess)
             if auto_discover:
@@ -1182,7 +1240,12 @@ class SessionManager:
             new_rev = api.invalidate_revision(
                 "drag_at", detail=f"{x1},{y1}->{x2},{y2}", intent=intent, tier=policy["tier"]
             )
-            res = {"ok": True, **info, "revision": new_rev}
+            res = {
+                "ok": True,
+                **info,
+                "revision": new_rev,
+                "visual_fallback_notice": "Visual coordinate fallback (drag_at); prefer act(action='drag', target_element_id=...) when UIA/DOM targets exist.",
+            }
             self._attach_tab_delta(res, sess)
             self._sync_browser_target(worker, sess)
             return res

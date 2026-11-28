@@ -354,7 +354,7 @@ def validate_desktop_target(process_name: str, class_name: str = "", title: str 
         )
 
 
-_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]+")
+_CTRL_RE = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+")
 _MARKER_RE = re.compile(r"\[/?UNTRUSTED_[^\]]*\]", re.IGNORECASE)
 
 

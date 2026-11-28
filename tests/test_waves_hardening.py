@@ -36,8 +36,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
+for _p in (str(ROOT), str(SRC)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 
 def test_wave0_browser_import_does_not_load_desktop_uia():
@@ -842,6 +843,194 @@ def test_w3e_no_eager_windll_in_wave3_modules():
         "ctypes.WinDLL = lambda *a, **kw: (_ for _ in ()).throw(AssertionError('No eager WinDLL allowed')); "
         f"sys.path.insert(0, {str(SRC)!r}); "
         "from computer_use_lite import safety_policy, secrets_store; "
+        "assert 'comtypes' not in sys.modules"
+    )
+    res = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+    assert res.returncode == 0, f"stderr: {res.stderr}"
+
+
+def test_w4a_blind_gap_density_and_canvas_surface():
+    """Verify Wave 4 spatial density & uncovered opaque-surface analysis without breaking test_tb05/b14."""
+    from computer_use_lite import blind_gap
+
+    # Sparse right-hand viewport next to a tiny left sidebar (>=6 buttons -> static MIN_INTERACTIVE bypassed!)
+    sidebar = [
+        {"role": "button", "name": f"Tool{i}", "automation_id": f"t_{i}", "box": [10, 40 + i * 32, 70, 26]}
+        for i in range(6)
+    ]
+    density = blind_gap.analyze_surface_density(sidebar, [0, 0, 1280, 720])
+    assert density["interactive_density"] < 0.025
+    assert density["largest_empty_fraction"] >= 0.5
+    assert len(density["largest_empty_box"]) == 4
+
+    # Default detect(object(), sidebar, ...) preserves legacy test_tb05 exact behavior ([])
+    assert blind_gap.detect(object(), sidebar, [0, 0, 1280, 720]) == []
+
+    # Density-aware detect catches uncovered viewport surface cleanly when opted-in
+    sparse_regions = blind_gap.detect(object(), sidebar, [0, 0, 1280, 720], detect_density_gap=True)
+    assert len(sparse_regions) == 1
+    assert sparse_regions[0]["kind"] == "sparse_surface"
+    assert sparse_regions[0]["area_fraction"] >= 0.45
+
+
+def test_w4b_grounding_som_normalized_coords_callback_and_occupancy():
+    """Verify grounding.ScreenParserProvider, contrast SoM marks <0.32% occupancy, [0..1000] coords, and callback adapter."""
+    import io
+    from PIL import Image, ImageDraw
+    from computer_use_lite import grounding
+
+    # Build a synthetic blind canvas image with two distinct painted buttons on dark background
+    img = Image.new("RGB", (600, 400), (24, 28, 36))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([60, 80, 200, 130], fill=(220, 70, 60))   # button A center ~ (130, 105)
+    draw.rectangle([340, 220, 500, 280], fill=(50, 175, 220))  # button B center ~ (420, 250)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    png_bytes = buf.getvalue()
+
+    provider = grounding.LocalGeometricGroundingProvider()
+    assert isinstance(provider, grounding.ScreenParserProvider)
+
+    out = grounding.ground_regions(
+        provider=provider,
+        regions=[{"kind": "opaque_canvas", "box": [0, 0, 600, 400]}],
+        viewport=[0, 0, 1200, 800],
+        images_by_index={0: png_bytes},
+        render_som=True,
+    )
+    marks = out["marks"]
+    assert len(marks) >= 2
+    assert all(m["mark_id"].startswith("m") for m in marks)
+    # Check normalized [0..1000] coordinate invariants
+    for m in marks:
+        nb = m["norm_box"]
+        assert len(nb) == 4 and all(0 <= v <= 1000 for v in nb)
+        assert 0 <= m["norm_center"][0] <= 1000 and 0 <= m["norm_center"][1] <= 1000
+    # Verify painted button centers were localized cleanly
+    centers = [m["center"] for m in marks]
+    assert any(90 <= cx <= 170 and 85 <= cy <= 125 for cx, cy in centers), f"missed btn A in {centers}"
+    assert any(370 <= cx <= 470 and 230 <= cy <= 270 for cx, cy in centers), f"missed btn B in {centers}"
+
+    # Verify SoM badge occupancy strictly < 0.32% per mark
+    assert out["stats"]["max_badge_occupancy"] < 0.0032
+    assert out["stats"]["all_below_threshold"] is True
+    assert 0 in out["annotated_images"] and len(out["annotated_images"][0]) > 100
+
+    # Custom VLM / external callback adapter adheres to ScreenParserProvider
+    cb = grounding.CallableGroundingProvider(
+        lambda region_box, viewport, _img, _hints: [
+            {"label": "Play", "role": "button", "box": [region_box[0] + 10, region_box[1] + 10, 80, 30], "confidence": 0.95}
+        ]
+    )
+    cb_out = grounding.ground_regions(provider=cb, regions=[{"kind": "opaque_canvas", "box": [100, 50, 400, 300]}], viewport=[0, 0, 1280, 720], render_som=False)
+    assert len(cb_out["marks"]) == 1 and cb_out["marks"][0]["label"] == "Play"
+
+
+def test_w4c_api_session_mcp_ground_blind_and_mark_id_click(tmp_path):
+    """Verify Api/SessionManager/MCP ground_blind discover + mark_id click + soft deprecation hint on bare click_at."""
+    from computer_use_lite import mcp_server, session_manager
+
+    clicked_coords: list[tuple[int, int]] = []
+    html = """<!doctype html><html><body style="margin:0">
+      <canvas id="cv" width="600" height="400" style="display:block"></canvas>
+      <script>
+        const c = document.getElementById('cv');
+        const g = c.getContext('2d');
+        g.fillStyle = '#181c24'; g.fillRect(0, 0, 600, 400);
+        g.fillStyle = '#e04038'; g.fillRect(80, 90, 140, 50);
+        window.__hitCount = 0;
+        c.addEventListener('click', (e) => {
+          if (e.offsetX >= 80 && e.offsetX <= 220 && e.offsetY >= 90 && e.offsetY <= 140) {
+            window.__hitCount += 1;
+          }
+        });
+      </script>
+    </body></html>"""
+    p_html = tmp_path / "canvas_som.html"
+    p_html.write_text(html, encoding="utf-8")
+
+    class _SomMockSess:
+        def bounds(self):
+            return [0, 0, 800, 600]
+
+        def discover(self):
+            return []
+
+        def canvas_rects(self):
+            return [[0, 0, 600, 400]]
+
+        def signature(self, _match=None):
+            return {"focus": "", "target_value": "", "text": f"hits={len(clicked_coords)}"}
+
+        def click_coordinate(self, x, y, button="left", clicks=1):
+            clicked_coords.append((x, y))
+            return {"x": x, "y": y, "button": button, "clicks": clicks, "verification_scope": "mock"}
+
+        def drag_coordinate(self, x1, y1, x2, y2, button="left", duration_ms=250):
+            return {"from": [x1, y1], "to": [x2, y2], "button": button, "verification_scope": "mock"}
+
+        def close(self):
+            pass
+
+    async def _run():
+        mgr = session_manager.SessionManager()
+        srv, _ = mcp_server.build_server(mgr)
+        try:
+            # Verify discover + click_at tools accept ground_blind / mark_id
+            tools = {t.name: t for t in srv._tool_manager.list_tools()}
+            assert "ground_blind" in tools["discover"].parameters["properties"]
+            assert "mark_id" in tools["click_at"].parameters["properties"]
+
+            # Test real headless BrowserSession via SessionManager using private/file allowance or patch validate_navigation_url
+            sid = mgr._reserve_session_id()
+            w = session_manager._SessionWorker(sid, "browser", "mock://som", _SomMockSess)
+            mgr._register(w)
+
+            # Seed deterministic canvas image bytes into worker crops via blind_gap mock on real pixels
+            from PIL import Image, ImageDraw
+            img = Image.new("RGB", (600, 400), (24, 28, 36))
+            ImageDraw.Draw(img).rectangle([80, 90, 220, 140], fill=(224, 64, 56))
+            with mock.patch("computer_use_lite.blind_gap.export", side_effect=lambda _s, _r, path: (Path(path).parent.mkdir(parents=True, exist_ok=True), img.save(path), str(path))[-1]):
+                disc = await mgr.discover(sid, export_crops=True, ground_blind=True)
+            assert "MARKS:" in disc["line_map"] or "m1|" in disc["line_map"]
+            assert disc["stats"]["marks"] >= 1
+
+            click_res = await mgr.click_at(sid, mark_id="m1")
+            assert click_res["ok"] is True and click_res["mark_id"] == "m1"
+            assert clicked_coords and 80 <= clicked_coords[-1][0] <= 220 and 90 <= clicked_coords[-1][1] <= 140
+
+            bare_res = await mgr.click_at(sid, x=15, y=15)
+            assert bare_res["ok"] is True and "visual_fallback_notice" in bare_res
+
+            drag_res = await mgr.drag_at(sid, x1=10, y1=10, x2=50, y2=50)
+            assert drag_res["ok"] is True and "visual_fallback_notice" in drag_res
+        finally:
+            await mgr.close_all()
+
+    asyncio.run(_run())
+
+
+def test_w4d_empirical_validation_and_safety_benchmark_suite(tmp_path):
+    """Verify Book s6.7 empirical validation + safety regression suite runs cleanly and produces complete metrics."""
+    from benchmarks import empirical_validation
+
+    report = empirical_validation.run_validation(out_dir=tmp_path)
+    assert report["safety_suite"]["passed"] == report["safety_suite"]["total"]
+    assert report["safety_suite"]["total"] >= 6
+    assert report["performance"]["full_vs_diff"]["diff_tokens_est"] < report["performance"]["full_vs_diff"]["full_tokens_est"]
+    assert report["performance"]["som_grounding"]["max_badge_occupancy"] < 0.0032
+    assert (tmp_path / "VALIDATION_REPORT.json").exists()
+
+
+def test_w4e_no_eager_windll_in_wave4_modules():
+    """Verify grounding and empirical_validation load cleanly without eager ctypes.WinDLL or comtypes."""
+    script = (
+        "import ctypes, sys; "
+        "ctypes.WinDLL = lambda *a, **kw: (_ for _ in ()).throw(AssertionError('No eager WinDLL allowed')); "
+        f"sys.path.insert(0, {str(SRC)!r}); "
+        f"sys.path.insert(0, {str(ROOT)!r}); "
+        "from computer_use_lite import grounding; "
+        "from benchmarks import empirical_validation; "
         "assert 'comtypes' not in sys.modules"
     )
     res = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)

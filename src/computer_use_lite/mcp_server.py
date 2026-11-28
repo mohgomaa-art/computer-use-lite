@@ -468,6 +468,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         include_static_text: bool = False,
         skip_unchanged_images: bool = True,
         mode: Literal["full", "diff"] = "full",
+        ground_blind: bool = False,
+        detect_density_gap: bool = False,
     ) -> CallToolResult:
         try:
             res = await mgr.discover(
@@ -479,6 +481,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 include_static_text=include_static_text,
                 skip_unchanged_images=skip_unchanged_images,
                 mode=mode,
+                ground_blind=ground_blind,
+                detect_density_gap=detect_density_gap,
             )
             return _discovery_result(res, extra_meta={"session_id": session_id})
         except Exception as exc:  # noqa: BLE001
@@ -811,13 +815,14 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
     )
     async def click_at(
         session_id: str,
-        x: int,
-        y: int,
+        x: int | None = None,
+        y: int | None = None,
         button: Literal["left", "right", "middle"] = "left",
         clicks: int = 1,
         auto_discover: bool = False,
         intent: str | None = None,
         confirm: bool = False,
+        mark_id: str | None = None,
     ) -> CallToolResult:
         try:
             res = await mgr.click_at(
@@ -829,6 +834,7 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 auto_discover=auto_discover,
                 intent=intent,
                 confirm=confirm,
+                mark_id=mark_id,
             )
             if "discovery" in res:
                 return _discovery_result(res, extra_meta={"session_id": session_id, **res})

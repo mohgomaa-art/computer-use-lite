@@ -16,7 +16,7 @@
 """M5 - the three-tool interface and its compact line map."""
 import time
 
-from . import blind_gap, hover, safety_policy, snapshot, state
+from . import blind_gap, grounding, hover, safety_policy, snapshot, state
 from .resolver import INTERACTIVE, Resolver, StaleElementError
 
 ACTIONS = {
@@ -38,6 +38,7 @@ class Api:
         self.task_state = state.TaskState(state_path, fsync=state_fsync)
         self.crops_dir = crops_dir
         self.regions = []
+        self.marks = {}
         self.last_stats = {}
         self._last_emitted_lines = {}
 
@@ -52,19 +53,28 @@ class Api:
 
     def discover_interactables(self, target="auto", export_crops=True,
                                max_elements=DEFAULT_LINE_MAP_CAP, filter_query=None,
-                               include_static_text=False, mode="full"):
+                               include_static_text=False, mode="full",
+                               ground_blind=False, detect_density_gap=False, parser=None):
         if mode not in ("full", "diff"):
             raise ValueError(f"Unsupported discover mode {mode!r}; choose 'full' or 'diff'")
         t0 = time.perf_counter()
+        self.marks = {}
         elements = [e for e in self.session.discover() if e.get("role") in INTERACTIVE]
         revision = snapshot.bump_revision()
         viewport = self.session.bounds()
         records = self.resolver.merge(elements, viewport, revision)
-        self.regions = blind_gap.detect(self.session, records, viewport)
+        self.regions = blind_gap.detect(
+            self.session,
+            records,
+            viewport,
+            detect_density_gap=(True if detect_density_gap else None),
+        )
         for i, region in enumerate(self.regions):
             if export_crops and self.crops_dir:
                 region["crop"] = blind_gap.export(
                     self.session, region, f"{self.crops_dir}/blind_{i}.png")
+        if ground_blind and self.regions:
+            self.ground_blind_regions(parser=parser, render_som=True)
         current_lines = {r["id"]: self._format_record_line(r) for r in records}
         if mode == "diff" and self._last_emitted_lines:
             text = self.line_map_diff(
@@ -84,6 +94,7 @@ class Api:
             "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
             "elements": len(records),
             "blind_regions": len(self.regions),
+            "marks": len(self.marks),
             "chars": len(text),
             "utf8_bytes": len(text.encode("utf-8")),
             "tokens": round(len(text) / 4, 1),
@@ -248,6 +259,15 @@ class Api:
                 )
         return head
 
+    def _append_mark_lines(self, lines: list[str]) -> None:
+        if not self.marks:
+            return
+        lines.append(f"MARKS:{len(self.marks)} (click_at mark_id= supported)")
+        for mid, mark in self.marks.items():
+            lbl = state.sanitize_ui_text(mark.get("label") or "", max_len=24)
+            nb = ",".join(str(v) for v in mark["norm_box"])
+            lines.append(f"{mid}|{mark['role']}|{lbl}|norm={nb}|px={mark['center'][0]},{mark['center'][1]}")
+
     def line_map_diff(
         self,
         *,
@@ -288,6 +308,7 @@ class Api:
             lines = [head, *delta_rows[:cap]]
             if len(delta_rows) > cap:
                 lines.append(f"... +{len(delta_rows) - cap} more diff lines")
+        self._append_mark_lines(lines)
         if include_static_text:
             excerpt = (self.read_page(max_chars=1200).get("text") or "").strip()
             if excerpt:
@@ -315,6 +336,7 @@ class Api:
             lines.append(f"blind{i}|{region['kind']}||"
                          f"{','.join(str(int(v)) for v in region['box'])}|crop"
                          + (f" -> {region['crop']}" if region.get("crop") else ""))
+        self._append_mark_lines(lines)
         if include_static_text:
             excerpt = (self.read_page(max_chars=1200).get("text") or "").strip()
             if excerpt:
@@ -533,6 +555,86 @@ class Api:
             rec["tier"] = tier
         self.task_state.record_action(rec)
         return new_rev
+
+    def ground_blind_regions(
+        self,
+        *,
+        region_index: int | None = None,
+        parser=None,
+        render_som: bool = True,
+        hints: dict | None = None,
+    ) -> dict:
+        """Run visual Set-of-Marks grounding over blind regions and cache m1..mN marks."""
+        import tempfile
+        from pathlib import Path
+
+        viewport = self.session.bounds()
+        if self.regions:
+            targets = [self.regions[region_index]] if region_index is not None else list(self.regions)
+        else:
+            targets = [{"kind": "viewport", "box": list(viewport)}]
+        images_by_index: dict[int, bytes] = {}
+        for idx, reg in enumerate(targets):
+            crop = reg.get("crop")
+            if crop and Path(crop).exists():
+                images_by_index[idx] = Path(crop).read_bytes()
+            elif render_som:
+                try:
+                    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
+                        tmp_p = Path(tf.name)
+                    out_p = Path(blind_gap.export(self.session, reg, tmp_p))
+                    if out_p.exists():
+                        images_by_index[idx] = out_p.read_bytes()
+                except Exception:
+                    pass
+                finally:
+                    try:
+                        tmp_p.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+        result = grounding.ground_regions(
+            provider=parser,
+            regions=targets,
+            viewport=viewport,
+            images_by_index=images_by_index,
+            elements=list(self.resolver.records),
+            render_som=render_som,
+            crops_dir=self.crops_dir,
+            hints=hints,
+        )
+        self.marks = dict(result["by_id"])
+        return result
+
+    def click_mark(
+        self,
+        mark_id: str,
+        *,
+        button: str = "left",
+        clicks: int = 1,
+        intent: str | None = None,
+        confirm: bool = False,
+    ) -> dict:
+        """Click the pixel center of a visually grounded SoM mark_id (e.g. 'm1')."""
+        key = str(mark_id or "").strip()
+        mark = self.marks.get(key)
+        if mark is None:
+            raise KeyError(f"Unknown grounded mark {mark_id!r}; call discover(..., ground_blind=True) first.")
+        policy = safety_policy.enforce_action_policy(
+            "click_mark",
+            target_name=mark.get("label") or key,
+            intent=intent,
+            confirm=confirm,
+        )
+        cx, cy = [int(v) for v in mark["center"][:2]]
+        info = self.session.click_coordinate(cx, cy, button=button, clicks=int(clicks))
+        new_rev = self.invalidate_revision("click_mark", detail=key, intent=intent, tier=policy["tier"])
+        return {
+            "ok": True,
+            "mark_id": key,
+            **info,
+            "norm_center": list(mark["norm_center"]),
+            "revision": new_rev,
+        }
 
 
 def _call_sig(session, match):

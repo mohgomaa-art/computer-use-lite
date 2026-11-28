@@ -21,6 +21,7 @@ export a small cropped PNG an agent can inspect on demand.
 """
 import ctypes
 from ctypes import wintypes
+import os
 from pathlib import Path
 
 from . import platform_win32
@@ -125,46 +126,173 @@ def _is_os_frame_control(el):
     return False
 
 
-def detect(session, elements, viewport):
+def _rect_intersection_area(a, b):
+    ax1, ay1, aw, ah = a[:4]
+    bx1, by1, bw, bh = b[:4]
+    ix1 = max(ax1, bx1)
+    iy1 = max(ay1, by1)
+    ix2 = min(ax1 + aw, bx1 + bw)
+    iy2 = min(ay1 + ah, by1 + bh)
+    if ix2 <= ix1 or iy2 <= iy1:
+        return 0.0
+    return float((ix2 - ix1) * (iy2 - iy1))
+
+
+def dwm_aligned_viewport(session, viewport):
+    """Align viewport bounds to visible DWM frame when session exposes a Win32 HWND."""
+    vx, vy, vw, vh = [int(round(v)) for v in viewport[:4]]
+    hwnd = getattr(session, "hwnd", None)
+    if hwnd is None:
+        return [vx, vy, max(1, vw), max(1, vh)]
+    try:
+        dwm = platform_win32.dwm_extended_bounds(int(hwnd))
+    except Exception:
+        dwm = None
+    if dwm and len(dwm) >= 4 and dwm[2] > 0 and dwm[3] > 0:
+        return [int(dwm[0]), int(dwm[1]), int(dwm[2]), int(dwm[3])]
+    return [vx, vy, max(1, vw), max(1, vh)]
+
+
+def analyze_surface_density(elements, viewport, *, canvas_rects=(), grid_cols=4, grid_rows=3):
+    """Compute viewport interactive area coverage and find largest contiguous empty surface cell block."""
+    vx, vy, vw, vh = [int(round(v)) for v in viewport[:4]]
+    vw = max(1, vw)
+    vh = max(1, vh)
+    v_area = float(vw * vh)
+    interior = [e for e in elements if e.get("role") in INTERACTIVE and not _is_os_frame_control(e)]
+    covered = 0.0
+    for el in interior:
+        covered += _rect_intersection_area(el["box"], [vx, vy, vw, vh])
+    density = round(min(1.0, covered / v_area), 4)
+
+    cols = max(1, int(grid_cols))
+    rows = max(1, int(grid_rows))
+    cell_w = vw / float(cols)
+    cell_h = vh / float(rows)
+    occupied = [[False] * cols for _ in range(rows)]
+    for r_idx in range(rows):
+        cy = vy + r_idx * cell_h
+        for c_idx in range(cols):
+            cx = vx + c_idx * cell_w
+            cbox = [cx, cy, cell_w, cell_h]
+            if any(_overlaps(el["box"], cbox) for el in interior) or any(_overlaps(cb, cbox) for cb in canvas_rects):
+                occupied[r_idx][c_idx] = True
+
+    # Find largest empty cell rectangle in grid coordinates
+    best_cells = 0
+    best_rect = (0, 0, 0, 0)
+    for r1 in range(rows):
+        for c1 in range(cols):
+            if occupied[r1][c1]:
+                continue
+            max_c2 = cols - 1
+            for r2 in range(r1, rows):
+                for c2 in range(c1, max_c2 + 1):
+                    if occupied[r2][c2]:
+                        max_c2 = c2 - 1
+                        break
+                if max_c2 < c1:
+                    break
+                cells = (r2 - r1 + 1) * (max_c2 - c1 + 1)
+                if cells > best_cells:
+                    best_cells = cells
+                    best_rect = (c1, r1, max_c2, r2)
+
+    if best_cells > 0:
+        bc1, br1, bc2, br2 = best_rect
+        empty_box = [
+            int(round(vx + bc1 * cell_w)),
+            int(round(vy + br1 * cell_h)),
+            max(1, int(round((bc2 - bc1 + 1) * cell_w))),
+            max(1, int(round((br2 - br1 + 1) * cell_h))),
+        ]
+        empty_frac = round(_area(empty_box) / v_area, 3)
+    else:
+        empty_box = [vx, vy, 0, 0]
+        empty_frac = 0.0
+
+    occupied_count = sum(1 for row in occupied for cell in row if cell)
+    return {
+        "interactive_density": density,
+        "occupied_cells": occupied_count,
+        "total_cells": rows * cols,
+        "largest_empty_box": empty_box,
+        "largest_empty_fraction": empty_frac,
+    }
+
+
+def detect(session, elements, viewport, *, detect_density_gap=None):
     """Return blind regions as [{kind, box, reason, area_fraction}]."""
     regions = []
-    vw, vh = viewport[2], viewport[3]
+    aligned_vp = dwm_aligned_viewport(session, viewport)
+    vw, vh = aligned_vp[2], aligned_vp[3]
     v_area = max(vw * vh, 1)
     interactive = [e for e in elements if e.get("role") in INTERACTIVE]
     interior_interactive = [e for e in interactive if not _is_os_frame_control(e)]
+    canvas_boxes = list(session.canvas_rects()) if hasattr(session, "canvas_rects") else []
 
-    if hasattr(session, "canvas_rects"):
-        for box in session.canvas_rects():
-            frac = _area(box) / v_area
-            if frac >= MIN_CANVAS_FRACTION:
+    for box in canvas_boxes:
+        frac = _area(box) / v_area
+        if frac >= MIN_CANVAS_FRACTION:
+            regions.append({
+                "kind": "opaque_canvas",
+                "box": [round(v, 1) for v in box],
+                "area_fraction": round(frac, 3),
+                "reason": "canvas covers %.0f%% of the viewport; DOM/AX sees one node" % (frac * 100),
+            })
+        elif frac >= SMALL_CANVAS_FRACTION and box[2] >= SMALL_CANVAS_MIN_W and box[3] >= SMALL_CANVAS_MIN_H:
+            expanded = [box[0] - NEARBY_PAD, box[1] - NEARBY_PAD,
+                        box[2] + 2 * NEARBY_PAD, box[3] + 2 * NEARBY_PAD]
+            nearby = sum(1 for e in interactive if _overlaps(e["box"], expanded))
+            if nearby <= MAX_NEARBY_INTERACTIVE:
                 regions.append({
-                    "kind": "opaque_canvas",
+                    "kind": "small_opaque_canvas",
                     "box": [round(v, 1) for v in box],
                     "area_fraction": round(frac, 3),
-                    "reason": "canvas covers %.0f%% of the viewport; DOM/AX sees one node" % (frac * 100),
+                    "reason": "canvas covers %.1f%% of the viewport with <=%d interactive DOM nodes nearby"
+                              % (frac * 100, nearby),
                 })
-            elif frac >= SMALL_CANVAS_FRACTION and box[2] >= SMALL_CANVAS_MIN_W and box[3] >= SMALL_CANVAS_MIN_H:
-                expanded = [box[0] - NEARBY_PAD, box[1] - NEARBY_PAD,
-                            box[2] + 2 * NEARBY_PAD, box[3] + 2 * NEARBY_PAD]
-                nearby = sum(1 for e in interactive if _overlaps(e["box"], expanded))
-                if nearby <= MAX_NEARBY_INTERACTIVE:
-                    regions.append({
-                        "kind": "small_opaque_canvas",
-                        "box": [round(v, 1) for v in box],
-                        "area_fraction": round(frac, 3),
-                        "reason": "canvas covers %.1f%% of the viewport with <=%d interactive DOM nodes nearby"
-                                  % (frac * 100, nearby),
-                    })
+
+    if hasattr(session, "opaque_surfaces"):
+        for sbox in session.opaque_surfaces():
+            frac = _area(sbox) / v_area
+            if frac >= SMALL_CANVAS_FRACTION:
+                regions.append({
+                    "kind": "opaque_surface",
+                    "box": [round(v, 1) for v in sbox],
+                    "area_fraction": round(frac, 3),
+                    "reason": "opaque native surface covers %.1f%% of viewport" % (frac * 100),
+                })
 
     if not hasattr(session, "canvas_rects") and len(interior_interactive) < MIN_INTERACTIVE \
             and v_area >= MIN_WINDOW_AREA:
         regions.append({
             "kind": "low_uia",
-            "box": list(viewport),
+            "box": list(aligned_vp),
             "area_fraction": 1.0,
             "reason": "window exposes only %d interior interactive UIA controls in %d x %d px"
                       % (len(interior_interactive), vw, vh),
         })
+        return regions
+
+    if detect_density_gap is None:
+        detect_density_gap = (
+            os.environ.get("CUL_BLIND_DENSITY", "").strip() == "1"
+            or bool(getattr(session, "enable_density_gap", False))
+        )
+    if detect_density_gap and v_area >= MIN_WINDOW_AREA and not regions:
+        density_info = analyze_surface_density(interior_interactive, aligned_vp, canvas_rects=canvas_boxes)
+        if density_info["interactive_density"] < 0.025 and density_info["largest_empty_fraction"] >= 0.45:
+            regions.append({
+                "kind": "sparse_surface",
+                "box": [float(v) for v in density_info["largest_empty_box"]],
+                "area_fraction": density_info["largest_empty_fraction"],
+                "interactive_density": density_info["interactive_density"],
+                "reason": (
+                    "interactive UI coverage is %.2f%% leaving %.0f%% uncovered opaque viewport region"
+                    % (density_info["interactive_density"] * 100, density_info["largest_empty_fraction"] * 100)
+                ),
+            })
     return regions
 
 
