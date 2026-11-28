@@ -232,13 +232,15 @@ def test_mcp_tool_roster_annotations_and_browser_workflow():
                     by_name = {t.name: t for t in tools_res.tools}
                     expected = {
                         "open_browser", "list_desktop_windows", "open_desktop",
-                        "close_session", "list_sessions", "discover", "find",
+                        "close_session", "list_sessions", "find",
                         "wait_for", "inspect", "act", "act_batch", "hover",
                         "navigate", "scroll", "press_key", "click_at",
                         "drag_at", "type_text",
                     }
                     assert set(by_name) == expected
-                    assert by_name["discover"].annotations.readOnlyHint is True
+                    assert "session_id" in by_name["close_session"].inputSchema.get("required", [])
+                    assert "session_id" not in by_name["act"].inputSchema.get("required", [])
+                    assert by_name["find"].annotations.readOnlyHint is True
                     assert by_name["inspect"].annotations.readOnlyHint is True
                     assert by_name["close_session"].annotations.destructiveHint is True
                     assert by_name["act"].annotations.openWorldHint is True
@@ -262,48 +264,43 @@ def test_mcp_tool_roster_annotations_and_browser_workflow():
                     assert not pw_act.isError
                     assert "UltraSecret!42" not in pw_act.content[0].text
 
-                    # 3. Type into Username, click Submit, verify DOM update via MCP inspect
-                    d2 = await client.call_tool("discover", {"session_id": sid})
-                    _, _, els2 = _parse_session_and_elements(d2.content[0].text)
-                    assert all(c.type == "text" for c in d2.content)
+                    # 3. Type into Username, click Submit, verify DOM update via bundled REV:N + MCP inspect
+                    assert all(c.type == "text" for c in pw_act.content)
+                    _, _, els2 = _parse_session_and_elements(pw_act.content[1].text)
                     user_id = _find_by_name(els2, "Username", role="textbox")
-                    await client.call_tool("act", {"session_id": sid, "element_id": user_id, "action": "type", "value": "NileAgent"})
-                    d3 = await client.call_tool("discover", {"session_id": sid})
-                    _, _, els3 = _parse_session_and_elements(d3.content[0].text)
+                    act_user = await client.call_tool("act", {"session_id": sid, "element_id": user_id, "action": "type", "value": "NileAgent"})
+                    _, _, els3 = _parse_session_and_elements(act_user.content[1].text)
                     submit_id = _find_by_name(els3, "Submit", role="button")
                     act_click = await client.call_tool("act", {"session_id": sid, "element_id": submit_id, "action": "click"})
                     assert json.loads(act_click.content[0].text)["ok"] is True
 
-                    d4 = await client.call_tool("discover", {"session_id": sid})
-                    _, _, els4 = _parse_session_and_elements(d4.content[0].text)
+                    _, _, els4 = _parse_session_and_elements(act_click.content[1].text)
                     out_id = _find_by_name(els4, "ResultOutput", role="textbox")
                     out_info = json.loads((await client.call_tool(
                         "inspect", {"session_id": sid, "element_id": out_id}
                     )).content[0].text)
                     assert out_info["value"] == "Result:NileAgent"
 
-                    # 4. Focus + Enter key press advances key handler and invalidates revision
+                    # 4. Focus + Enter key press (auto_discover=False) invalidates prior element revision
                     await client.call_tool("act", {"session_id": sid, "element_id": out_id, "action": "focus"})
-                    kp = await client.call_tool("press_key", {"session_id": sid, "key": "Enter"})
+                    kp = await client.call_tool("press_key", {"session_id": sid, "key": "Enter", "auto_discover": False})
                     assert json.loads(kp.content[0].text)["ok"] is True
 
-                    # Stale element from before press_key must be rejected cleanly
+                    # Stale element from before press_key must be rejected cleanly with bundled REV:N
                     stale_try = await client.call_tool("act", {"session_id": sid, "element_id": out_id, "action": "click"})
                     assert stale_try.isError is True
                     assert json.loads(stale_try.content[0].text)["error_type"] == "StaleElementError"
 
-                    d5 = await client.call_tool("discover", {"session_id": sid})
-                    _, _, els5 = _parse_session_and_elements(d5.content[0].text)
+                    _, _, els5 = _parse_session_and_elements(stale_try.content[1].text)
                     out_id2 = _find_by_name(els5, "ResultOutput", role="textbox")
                     out_info2 = json.loads((await client.call_tool(
                         "inspect", {"session_id": sid, "element_id": out_id2}
                     )).content[0].text)
                     assert out_info2["value"] == "KeyConfirmed:Result:NileAgent"
 
-                    # 5. Scroll down reveals bottom button after refresh
-                    await client.call_tool("scroll", {"session_id": sid, "dy": 900, "dx": 0})
-                    d6 = await client.call_tool("discover", {"session_id": sid})
-                    _, _, els6 = _parse_session_and_elements(d6.content[0].text)
+                    # 5. Scroll down reveals bottom button immediately in bundled REV:N
+                    scr = await client.call_tool("scroll", {"session_id": sid, "dy": 900, "dx": 0})
+                    _, _, els6 = _parse_session_and_elements(scr.content[1].text)
                     bottom_id = _find_by_name(els6, "BottomAction")
                     assert not (await client.call_tool("act", {"session_id": sid, "element_id": bottom_id, "action": "click"})).isError
 
@@ -312,7 +309,7 @@ def test_mcp_tool_roster_annotations_and_browser_workflow():
                         "session_id": sid, "action": "goto", "url": f"{srv.base_url}/page2", "auto_discover": True
                     })
                     assert not nav2.isError
-                    _, _, els_p2 = _parse_session_and_elements(nav2.content[0].text)
+                    _, _, els_p2 = _parse_session_and_elements(nav2.content[1].text)
                     _find_by_name(els_p2, "Page2Action")
 
                     nav_back = await client.call_tool("navigate", {"session_id": sid, "action": "back"})
@@ -322,7 +319,7 @@ def test_mcp_tool_roster_annotations_and_browser_workflow():
                     nav_h = await client.call_tool("navigate", {
                         "session_id": sid, "action": "goto", "url": f"{srv.base_url}/hover", "auto_discover": True
                     })
-                    _, _, els_h = _parse_session_and_elements(nav_h.content[0].text)
+                    _, _, els_h = _parse_session_and_elements(nav_h.content[1].text)
                     menu_id = _find_by_name(els_h, "HoverMenu")
                     hov = json.loads((await client.call_tool(
                         "hover", {"session_id": sid, "element_id": menu_id, "wait_ms": 150}
@@ -333,7 +330,7 @@ def test_mcp_tool_roster_annotations_and_browser_workflow():
                     nav_ch = await client.call_tool("navigate", {
                         "session_id": sid, "action": "goto", "url": f"{srv.base_url}/css_hover", "auto_discover": True
                     })
-                    _, _, els_ch = _parse_session_and_elements(nav_ch.content[0].text)
+                    _, _, els_ch = _parse_session_and_elements(nav_ch.content[1].text)
                     fig_id = _find_by_name(els_ch, "figure")
                     chov = json.loads((await client.call_tool(
                         "hover", {"session_id": sid, "element_id": fig_id, "wait_ms": 150}
@@ -342,7 +339,6 @@ def test_mcp_tool_roster_annotations_and_browser_workflow():
                     vp_id = next(a["id"] for a in chov["added"] if "ViewProfile" in a["name"])
                     vp_click = await client.call_tool("act", {"session_id": sid, "element_id": vp_id, "action": "click"})
                     assert not vp_click.isError
-                    await client.call_tool("discover", {"session_id": sid})
                     sessions_now = json.loads((await client.call_tool("list_sessions", {})).content[0].text)
                     assert sessions_now["sessions"][0]["target"].endswith("/page2")
 
@@ -381,8 +377,7 @@ def test_mcp_blind_canvas_image_content_and_click_at():
                     bad_clk = await client.call_tool("click_at", {"session_id": sid, "x": 5000, "y": 5000})
                     assert bad_clk.isError is True
 
-                    d2 = await client.call_tool("discover", {"session_id": sid})
-                    _, _, els2 = _parse_session_and_elements(d2.content[0].text)
+                    _, _, els2 = _parse_session_and_elements(clk.content[1].text)
                     out_id = _find_by_name(els2, "CanvasClickCoord")
                     info = json.loads((await client.call_tool(
                         "inspect", {"session_id": sid, "element_id": out_id}
@@ -426,7 +421,7 @@ def test_mcp_security_guards_multi_session_and_errors():
                     assert bad_key.isError is True
 
                     # Unknown session / element yield recoverable JSON errors without killing server
-                    unk_sess = await client.call_tool("discover", {"session_id": "missing_99"})
+                    unk_sess = await client.call_tool("find", {"session_id": "missing_99", "query": "anything"})
                     assert unk_sess.isError is True
                     assert json.loads(unk_sess.content[0].text)["error_type"] == "SessionNotFound"
 
@@ -533,7 +528,7 @@ def test_mcp_windows_desktop_notepad_flow():
                                 break
                             await anyio.sleep(0.3)
                             disc_tb = await client.call_tool(
-                                "discover", {"session_id": sid, "filter_query": "textbox"}
+                                "navigate", {"session_id": sid, "action": "observe"}
                             )
                             assert not disc_tb.isError
                             _, _, els = _parse_session_and_elements(disc_tb.content[0].text)
@@ -619,7 +614,7 @@ def test_mcp_console_script_entrypoint():
                     init = await client.initialize()
                     assert init.serverInfo.name == "computer-use-lite"
                     tools = await client.list_tools()
-                    assert len(tools.tools) == 18
+                    assert len(tools.tools) == 17
 
     anyio.run(scenario)
 
@@ -675,7 +670,7 @@ def test_mcp_cul_mcp_headful_toggle_and_explicit_override():
                 async with ClientSession(read, write) as client:
                     await client.initialize()
                     tools = {t.name for t in (await client.list_tools()).tools}
-                    assert len(tools) == 18
+                    assert len(tools) == 17
                     args = {"url": f"{srv.base_url}/probe", **open_args}
                     opened = await client.call_tool("open_browser", args)
                     assert not opened.isError
@@ -714,7 +709,7 @@ def test_mcp_multi_tab_target_blank_lifecycle():
                 async with ClientSession(read, write) as client:
                     await client.initialize()
                     tools = {t.name for t in (await client.list_tools()).tools}
-                    assert len(tools) == 18
+                    assert len(tools) == 17
 
                     opened = await client.call_tool("open_browser", {"url": f"{srv.base_url}/tabs", "headless": True})
                     assert not opened.isError
@@ -739,7 +734,7 @@ def test_mcp_multi_tab_target_blank_lifecycle():
                         "navigate", {"session_id": sid, "action": "switch_tab", "url": "1", "auto_discover": True}
                     )
                     assert not switched.isError
-                    _, _, els2 = _parse_session_and_elements(switched.content[0].text)
+                    _, _, els2 = _parse_session_and_elements(switched.content[1].text)
                     p2_id = _find_by_name(els2, "Page2Action", role="button")
                     p2_act = json.loads((await client.call_tool(
                         "act", {"session_id": sid, "element_id": p2_id, "action": "click"}
@@ -750,7 +745,7 @@ def test_mcp_multi_tab_target_blank_lifecycle():
                         "navigate", {"session_id": sid, "action": "close_tab", "auto_discover": True}
                     )
                     assert not closed.isError
-                    _, _, els3 = _parse_session_and_elements(closed.content[0].text)
+                    _, _, els3 = _parse_session_and_elements(closed.content[1].text)
                     _find_by_name(els3, "OpenerStay", role="button")
                     await client.call_tool("close_session", {"session_id": sid})
 
@@ -793,7 +788,7 @@ def benchmark_mcp_overhead(n_cold: int = 2, n_warm: int = 15) -> dict:
                         sid, _, _ = _parse_session_and_elements(opened.content[0].text)
                         for i in range(n_cold + n_warm):
                             t0 = time.perf_counter()
-                            d_res = await client.call_tool("discover", {"session_id": sid, "export_crops": False})
+                            d_res = await client.call_tool("navigate", {"session_id": sid, "action": "observe"})
                             dt_d = (time.perf_counter() - t0) * 1000.0
                             _, _, els = _parse_session_and_elements(d_res.content[0].text)
                             btn_id = _find_by_name(els, "Submit")

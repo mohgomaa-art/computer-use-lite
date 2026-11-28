@@ -71,8 +71,11 @@ class Api:
         )
         for i, region in enumerate(self.regions):
             if export_crops and self.crops_dir:
-                region["crop"] = blind_gap.export(
-                    self.session, region, f"{self.crops_dir}/blind_{i}.png")
+                try:
+                    region["crop"] = blind_gap.export(
+                        self.session, region, f"{self.crops_dir}/blind_{i}.png")
+                except Exception as exc:
+                    region["crop_error"] = str(exc)
         if ground_blind and self.regions:
             self.ground_blind_regions(parser=parser, render_som=True)
         current_lines = {r["id"]: self._format_record_line(r) for r in records}
@@ -424,7 +427,7 @@ class Api:
             mbox = match.get("box") or box
             tx = round(float(mbox[0]) + float(mbox[2]) / 2.0, 1)
             ty = round(float(mbox[1]) + float(mbox[3]) / 2.0, 1)
-            before = _call_sig(self.session, match)
+            before = _call_sig(self.session, match, is_secret=eff_secret)
             if action == "drag":
                 drag_spec = value if isinstance(value, dict) else {}
                 tgt_id = drag_spec.get("target_element_id")
@@ -449,7 +452,7 @@ class Api:
             if isinstance(mechanism, dict) and "x" in mechanism and "y" in mechanism:
                 tx, ty = mechanism["x"], mechanism["y"]
             performed = True
-            after = _call_sig(self.session, match)
+            after = _call_sig(self.session, match, is_secret=eff_secret)
             result = state.verify(before, after, action=action)
             mech_scope = mechanism.get("verification_scope") if isinstance(mechanism, dict) else None
             verified = bool(result["changed"])
@@ -637,7 +640,12 @@ class Api:
         }
 
 
-def _call_sig(session, match):
+def _call_sig(session, match, *, is_secret: bool = False):
+    if is_secret:
+        try:
+            return session.signature(match, is_secret=True)
+        except TypeError:
+            pass
     try:
         return session.signature(match)
     except TypeError:

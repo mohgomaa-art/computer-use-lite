@@ -28,6 +28,7 @@ from . import safety_policy, snapshot, state
 from .api import Api
 from .browser_cdp import BrowserSession
 from .network_policy import _NAT64_NETWORKS, _is_disallowed_ip, validate_navigation_url
+from .resolver import StaleElementError
 from .secrets_store import SecretStore
 from .session_worker import (
     _STOP,
@@ -162,6 +163,19 @@ class SessionManager:
                 raise RuntimeError("Server is shutting down")
             self._sessions[worker.session_id] = worker
 
+    def _audit_event(self, entry: dict, *, worker: _SessionWorker | None = None) -> None:
+        """Record a scrubbed audit event into worker TaskState and optional CUL_AUDIT_LOG_PATH."""
+        try:
+            api = getattr(worker, "_api", None) if worker is not None else None
+            if api is not None and getattr(api, "task_state", None) is not None:
+                api.task_state.append_event(entry)
+                return
+            audit_path = state.resolve_persistent_audit_path()
+            if audit_path is not None:
+                state.append_audit_event(audit_path, entry)
+        except Exception:
+            pass
+
     def _get_worker(self, session_id: str) -> _SessionWorker:
         with self._lock:
             worker = self._sessions.get(session_id)
@@ -170,6 +184,75 @@ class SessionManager:
                 f"Unknown session_id {session_id!r}. Call list_sessions() or open_browser()/open_desktop()."
             )
         return worker
+
+    def _resolve_worker(self, session_id: str | None = None, *, tool_name: str = "tool") -> _SessionWorker:
+        """Resolve explicit session_id or auto-bind uniquely when exactly one session is open."""
+        if session_id is not None:
+            return self._get_worker(session_id)
+        with self._lock:
+            items = list(self._sessions.items())
+        if not items:
+            raise SessionNotFoundError(
+                "No active sessions. Call open_browser() or open_desktop() first."
+            )
+        if len(items) > 1:
+            choices = ", ".join(
+                f"{sid} ({getattr(w, 'kind', 'unknown')}: {state.sanitize_ui_text(getattr(w, 'target_summary', ''), max_len=50)})"
+                for sid, w in items
+            )
+            raise AmbiguousSessionError(
+                f"Multiple active sessions ({len(items)}): {choices}. Pass explicit session_id."
+            )
+        sid, worker = items[0]
+        api = getattr(worker, "_api", None)
+        rev = int(api.resolver.revision) if api is not None else 0
+        self._audit_event(
+            {
+                "action": "session_auto_bind",
+                "tool": tool_name,
+                "session_id": sid,
+                "kind": getattr(worker, "kind", "unknown"),
+                "revision": rev,
+            },
+            worker=worker,
+        )
+        return worker
+
+    def _attach_recovery_to_exc(self, exc: Exception, worker: _SessionWorker, api: Api) -> None:
+        if not isinstance(exc, (StaleElementError, KeyError, PermissionError)):
+            return
+        if isinstance(exc, PermissionError) and "confirm=True" not in str(exc):
+            return
+        try:
+            disc = self._discover_inside_worker(api, worker=worker)
+            exc._cul_recovery = {"session_id": worker.session_id, "discovery": disc}
+        except Exception:
+            pass
+
+    async def _call_worker_with_recovery(self, worker: _SessionWorker, fn, *, timeout: float = 30.0):
+        def wrapped(sess, api: Api):
+            try:
+                return fn(sess, api)
+            except Exception as exc:
+                self._attach_recovery_to_exc(exc, worker, api)
+                raise
+
+        return await worker.call(wrapped, timeout=timeout)
+
+    async def _enforce_policy_with_recovery(self, worker: _SessionWorker, action: str, **policy_kw) -> dict:
+        try:
+            return safety_policy.enforce_action_policy(action, **policy_kw)
+        except PermissionError as exc:
+            if "confirm=True" in str(exc):
+                try:
+                    disc = await worker.call(
+                        lambda _s, api: self._discover_inside_worker(api, worker=worker),
+                        timeout=15.0,
+                    )
+                    exc._cul_recovery = {"session_id": worker.session_id, "discovery": disc}
+                except Exception:
+                    pass
+            raise
 
     def _discover_inside_worker(
         self,
@@ -233,7 +316,17 @@ class SessionManager:
         try:
             self._register(worker)
             registered = True
-            return await worker.call(post_open, timeout=timeout)
+            out = await worker.call(post_open, timeout=timeout)
+            self._audit_event(
+                {
+                    "action": "session_open",
+                    "session_id": getattr(worker, "session_id", "?"),
+                    "kind": getattr(worker, "kind", "unknown"),
+                    "target": state.sanitize_ui_text(getattr(worker, "target_summary", ""), max_len=120),
+                },
+                worker=worker,
+            )
+            return out
         except BaseException:
             if registered:
                 with self._lock:
@@ -303,6 +396,7 @@ class SessionManager:
         sync_target: bool = True,
         pass_worker_to_discover: bool = True,
     ) -> dict:
+        res.setdefault("session_id", worker.session_id)
         if attach_delta:
             self._attach_tab_delta(res, sess)
         if sync_target:
@@ -473,6 +567,10 @@ class SessionManager:
             worker = self._sessions.pop(session_id, None)
         if worker is None:
             raise SessionNotFoundError(f"Unknown session_id {session_id!r}")
+        self._audit_event(
+            {"action": "session_close", "session_id": session_id, "kind": worker.kind},
+            worker=worker,
+        )
         await asyncio.to_thread(worker.close, 5.0)
         with self._lock:
             no_sessions = not self._sessions
@@ -509,7 +607,7 @@ class SessionManager:
     # -- perception & interaction tools ----------------------------------------
     async def discover(
         self,
-        session_id: str,
+        session_id: str | None = None,
         max_elements: int = 60,
         filter_query: str | None = None,
         export_crops: bool = True,
@@ -520,7 +618,7 @@ class SessionManager:
         ground_blind: bool = False,
         detect_density_gap: bool = False,
     ) -> dict:
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="discover")
         bounded_max = max(1, min(int(max_elements), 300))
 
         def op(sess, api: Api) -> dict:
@@ -541,20 +639,20 @@ class SessionManager:
                 ),
             )
             self._sync_browser_target(worker, sess)
-            out["session_id"] = session_id
+            out["session_id"] = worker.session_id
             return out
 
         return await worker.call(op, timeout=45.0)
 
     async def ground_region(
         self,
-        session_id: str,
+        session_id: str | None = None,
         region_index: int | None = None,
         render_som: bool = True,
         parser=None,
     ) -> dict:
         """Run visual Set-of-Marks grounding on cached blind regions inside session worker."""
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="ground_region")
 
         def op(_sess, api: Api) -> dict:
             out = api.ground_blind_regions(region_index=region_index, parser=parser, render_som=render_som)
@@ -571,13 +669,15 @@ class SessionManager:
 
     async def find(
         self,
-        session_id: str,
-        query: str,
+        session_id: str | None = None,
+        query: str = "",
         role: str | None = None,
         max_results: int = 20,
         refresh: bool = False,
     ) -> dict:
-        worker = self._get_worker(session_id)
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be a non-empty string.")
+        worker = self._resolve_worker(session_id, tool_name="find")
 
         def op(_sess, api: Api) -> dict:
             return api.find(query=query, role=role, max_results=max_results, refresh=refresh)
@@ -586,14 +686,16 @@ class SessionManager:
 
     async def wait_for(
         self,
-        session_id: str,
-        condition: str,
-        value: str,
+        session_id: str | None = None,
+        condition: str = "",
+        value: str = "",
         role: str | None = None,
         timeout_ms: int = 5000,
         poll_interval_ms: int = 200,
     ) -> dict:
-        worker = self._get_worker(session_id)
+        if not condition or not isinstance(value, str):
+            raise ValueError("condition and value are required.")
+        worker = self._resolve_worker(session_id, tool_name="wait_for")
         budget_s = max(0.1, min(int(timeout_ms), 30000) / 1000.0)
 
         def op(_sess, api: Api) -> dict:
@@ -607,34 +709,38 @@ class SessionManager:
 
         return await worker.call(op, timeout=budget_s + 5.0)
 
-    async def inspect(self, session_id: str, element_id: str) -> dict:
-        worker = self._get_worker(session_id)
+    async def inspect(self, session_id: str | None = None, element_id: str = "") -> dict:
+        if not isinstance(element_id, str) or not element_id.strip():
+            raise ValueError("element_id must be a non-empty string.")
+        worker = self._resolve_worker(session_id, tool_name="inspect")
 
         def op(_sess, api: Api) -> dict:
             return api.inspect_element(element_id)
 
-        return await worker.call(op, timeout=15.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=15.0)
 
     async def act(
         self,
-        session_id: str,
-        element_id: str,
-        action: str,
+        session_id: str | None = None,
+        element_id: str = "",
+        action: str = "",
         value: str | None = None,
         revision: int | None = None,
         clear: bool = True,
         target_element_id: str | None = None,
         to_x: float | None = None,
         to_y: float | None = None,
-        auto_discover: bool = False,
+        auto_discover: bool = True,
         intent: str | None = None,
         confirm: bool = False,
         secret_ref: str | None = None,
     ) -> dict:
+        if not isinstance(element_id, str) or not element_id.strip():
+            raise ValueError("element_id must be a non-empty string.")
         if action not in ("click", "type", "focus", "drag"):
             raise ValueError(f"Unsupported action {action!r}; choose click, type, focus, or drag.")
         resolved_val, is_secret = self._secret_store.resolve_value(value, secret_ref=secret_ref)
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="act")
 
         def op(sess, api: Api) -> dict:
             eff_value: object = resolved_val
@@ -656,14 +762,15 @@ class SessionManager:
             )
             return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=30.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=30.0)
 
     async def act_batch(
         self,
-        session_id: str,
-        steps: list[dict],
+        session_id: str | None = None,
+        steps: list[dict] | None = None,
         revision: int | None = None,
-        auto_discover: bool = False,
+        auto_discover: bool = True,
+        stop_on_navigation: bool = True,
         intent: str | None = None,
         confirm: bool = False,
     ) -> dict:
@@ -696,15 +803,18 @@ class SessionManager:
                     "choose 'click', 'type', 'focus', 'drag', 'press_key', or 'wait_ms'."
                 )
             resolved_steps.append(s_copy)
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="act_batch")
 
         def op(sess, api: Api) -> dict:
             results = []
             cur_rev = api.resolver.revision if revision is None else int(revision)
+            stopped_early = False
+            stopped_reason = None
             for idx, step in enumerate(resolved_steps):
                 act_name = step["action"]
                 step_intent = step.get("intent") if step.get("intent") is not None else intent
                 step_confirm = bool(step.get("confirm", confirm))
+                before_nav = _snapshot_nav_state(sess)
                 try:
                     if act_name in ("click", "type", "focus", "drag"):
                         eff_val: object = step.get("value")
@@ -748,59 +858,123 @@ class SessionManager:
                         time.sleep(ms / 1000.0)
                         step_res = {"ok": True, "action": "wait_ms", "ms": ms, "revision": cur_rev}
                     results.append(step_res)
+                    if stop_on_navigation and (idx + 1) < len(resolved_steps):
+                        pg = getattr(sess, "page", None)
+                        if pg is not None and act_name in ("click", "press_key"):
+                            try:
+                                if _snapshot_nav_state(sess) == before_nav:
+                                    pg.wait_for_timeout(35)
+                            except Exception:
+                                pass
+                        if _nav_or_modal_shifted(before_nav, sess, step_res):
+                            if pg is not None:
+                                try:
+                                    pg.wait_for_load_state("domcontentloaded", timeout=1500)
+                                except Exception:
+                                    pass
+                            stopped_early = True
+                            stopped_reason = "navigation_or_modal_changed"
+                            break
                 except Exception as exc:  # noqa: BLE001
-                    return {
+                    is_confirm_block = isinstance(exc, PermissionError) and "confirm=True" in str(exc)
+                    is_stale = isinstance(exc, (StaleElementError, KeyError))
+                    err_payload = {
                         "ok": False,
+                        "session_id": worker.session_id,
                         "completed": len(results),
                         "total": len(resolved_steps),
                         "failed_index": idx,
-                        "error_type": type(exc).__name__,
+                        "error_type": (
+                            "PermissionDenied"
+                            if isinstance(exc, PermissionError)
+                            else ("ElementNotFound" if isinstance(exc, KeyError) else type(exc).__name__)
+                        ),
                         "error": str(exc),
+                        "recoverable": bool(is_stale or is_confirm_block),
+                        "confirmation_required": bool(is_confirm_block),
                         "results": results,
                         "revision": api.resolver.revision,
                     }
+                    if is_confirm_block:
+                        err_payload["next_step"] = "Inspect refreshed REV:N below and retry with confirm=True if approved."
+                    elif is_stale:
+                        err_payload["next_step"] = "Use refreshed REV:N element IDs below to resume remaining steps."
+                    return self._finalize_action(worker, sess, api, err_payload, auto_discover=True)
             payload = {
                 "ok": True,
                 "completed": len(results),
                 "total": len(resolved_steps),
+                "stopped_early": stopped_early,
+                "stopped_on_navigation": stopped_early,
+                "skipped_steps": len(resolved_steps) - len(results),
                 "results": results,
                 "revision": api.resolver.revision,
             }
+            if stopped_reason:
+                payload["stopped_reason"] = stopped_reason
             return self._finalize_action(worker, sess, api, payload, auto_discover=auto_discover)
 
         return await worker.call(op, timeout=60.0)
 
-    async def hover(self, session_id: str, element_id: str, wait_ms: int = 350) -> dict:
+    async def hover(
+        self,
+        session_id: str | None = None,
+        element_id: str = "",
+        wait_ms: int = 350,
+        auto_discover: bool = True,
+    ) -> dict:
+        if not isinstance(element_id, str) or not element_id.strip():
+            raise ValueError("element_id must be a non-empty string.")
         bounded_wait = max(0, min(int(wait_ms), 5000))
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="hover")
 
         def op(sess, api: Api) -> dict:
-            res = api.hover_element(element_id, wait_ms=bounded_wait)
-            return self._finalize_action(worker, sess, api, res, attach_delta=False)
+            res = dict(api.hover_element(element_id, wait_ms=bounded_wait))
+            res.setdefault("ok", True)
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=20.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=20.0)
 
     async def navigate(
         self,
-        session_id: str,
+        session_id: str | None = None,
         url: str | None = None,
         action: str = "goto",
-        auto_discover: bool = False,
+        auto_discover: bool = True,
         tab_index: int | None = None,
         intent: str | None = None,
     ) -> dict:
-        if action not in ("goto", "back", "list_tabs", "switch_tab", "close_tab"):
+        if action not in ("goto", "back", "list_tabs", "switch_tab", "close_tab", "observe"):
             raise ValueError(
-                f"Unsupported navigate action {action!r}; choose 'goto', 'back', 'list_tabs', 'switch_tab', or 'close_tab'."
+                f"Unsupported navigate action {action!r}; choose 'goto', 'back', 'list_tabs', 'switch_tab', 'close_tab', or 'observe'."
             )
-        worker = self._get_worker(session_id)
-        if worker.kind != "browser":
-            raise ValueError("navigate() is only supported on browser sessions.")
+        worker = self._resolve_worker(session_id, tool_name="navigate")
+        if action != "observe" and worker.kind != "browser":
+            raise ValueError("navigate() is only supported on browser sessions (use action='observe' for read-only attach).")
         safe_url = validate_navigation_url(url) if action == "goto" else None
-        if action != "list_tabs":
-            safety_policy.enforce_action_policy("navigate", target_name=safe_url or action, intent=intent)
+        if action not in ("list_tabs", "observe"):
+            await self._enforce_policy_with_recovery(worker, "navigate", target_name=safe_url or action, intent=intent)
 
-        def op(sess: BrowserSession, api: Api) -> dict:
+        def op(sess, api: Api) -> dict:
+            if action == "observe":
+                self._sync_browser_target(worker, sess)
+                obs = {
+                    "ok": True,
+                    "action": "observe",
+                    "session_id": worker.session_id,
+                    "kind": worker.kind,
+                    "revision": api.resolver.revision,
+                    "discovery": self._with_busy_cursor(
+                        sess, lambda: self._discover_inside_worker(api, worker=worker)
+                    ),
+                }
+                if hasattr(sess, "page"):
+                    obs["url"] = sess.page.url
+                    obs["title"] = sess.page.title()
+                elif hasattr(sess, "hwnd"):
+                    obs["hwnd"] = int(sess.hwnd)
+                    obs.update(_foreground_info(int(sess.hwnd)))
+                return obs
             if action == "list_tabs":
                 tabs = sess.tabs()
                 self._sync_browser_target(worker, sess)
@@ -808,6 +982,7 @@ class SessionManager:
                 return {
                     "ok": True,
                     "action": "list_tabs",
+                    "session_id": worker.session_id,
                     "tabs": tabs,
                     "tab_count": len(tabs),
                     "active_tab_index": active_idx,
@@ -829,56 +1004,40 @@ class SessionManager:
                     info = sess.close_tab(target)
                 new_rev = api.invalidate_revision(f"navigate:{action}", detail=info["url"])
                 res = {"ok": True, "action": action, **info, "revision": new_rev}
-                return self._finalize_action(
-                    worker,
-                    sess,
-                    api,
-                    res,
-                    auto_discover=auto_discover,
-                    attach_delta=False,
-                    pass_worker_to_discover=False,
-                )
+                return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
             return self._with_busy_cursor(sess, _run_nav)
 
-        return await worker.call(op, timeout=45.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=45.0)
 
     async def scroll(
         self,
-        session_id: str,
+        session_id: str | None = None,
         dy: int = 400,
         dx: int = 0,
         x: int | None = None,
         y: int | None = None,
-        auto_discover: bool = False,
+        auto_discover: bool = True,
         intent: str | None = None,
     ) -> dict:
-        safety_policy.enforce_action_policy("scroll", intent=intent)
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="scroll")
+        await self._enforce_policy_with_recovery(worker, "scroll", intent=intent)
 
         def op(sess, api: Api) -> dict:
             info = sess.scroll(dx=int(dx), dy=int(dy), x=x, y=y)
             new_rev = api.invalidate_revision("scroll", detail=f"{dx},{dy}", intent=intent)
             res = {"ok": True, **info, "revision": new_rev}
-            return self._finalize_action(
-                worker,
-                sess,
-                api,
-                res,
-                auto_discover=auto_discover,
-                attach_delta=False,
-                sync_target=False,
-            )
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=20.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=20.0)
 
     async def press_key(
         self,
-        session_id: str,
+        session_id: str | None = None,
         key: str | None = None,
         keys: list[str] | None = None,
         delay_ms: int = 15,
-        auto_discover: bool = False,
+        auto_discover: bool = True,
         intent: str | None = None,
         confirm: bool = False,
     ) -> dict:
@@ -887,8 +1046,10 @@ class SessionManager:
         if isinstance(delay_ms, bool):
             raise ValueError("delay_ms must be an integer")
         bounded_delay_ms = max(0, min(int(delay_ms), 500))
-        policy = safety_policy.enforce_action_policy("press_key", key=key, keys=keys, intent=intent, confirm=confirm)
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="press_key")
+        policy = await self._enforce_policy_with_recovery(
+            worker, "press_key", key=key, keys=keys, intent=intent, confirm=confirm
+        )
 
         def op(sess, api: Api) -> dict:
             if keys is not None:
@@ -909,23 +1070,22 @@ class SessionManager:
             if keys is None
             else min(120.0, max(30.0, 10.0 + len(keys) * (bounded_delay_ms / 1000.0 + 0.05)))
         )
-        return await worker.call(op, timeout=timeout)
+        return await self._call_worker_with_recovery(worker, op, timeout=timeout)
 
     async def click_at(
         self,
-        session_id: str,
+        session_id: str | None = None,
         x: int | None = None,
         y: int | None = None,
         button: str = "left",
         clicks: int = 1,
-        auto_discover: bool = False,
+        auto_discover: bool = True,
         intent: str | None = None,
         confirm: bool = False,
         mark_id: str | None = None,
     ) -> dict:
+        worker = self._resolve_worker(session_id, tool_name="click_at")
         if mark_id is not None:
-            worker = self._get_worker(session_id)
-
             def op_mark(sess, api: Api) -> dict:
                 res = api.click_mark(
                     mark_id,
@@ -936,12 +1096,13 @@ class SessionManager:
                 )
                 return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-            return await worker.call(op_mark, timeout=20.0)
+            return await self._call_worker_with_recovery(worker, op_mark, timeout=20.0)
 
         if x is None or y is None:
             raise ValueError("Provide either (x, y) pixel coordinates or a grounded mark_id.")
-        policy = safety_policy.enforce_action_policy("click_at", target_name=f"{x},{y}", intent=intent, confirm=confirm)
-        worker = self._get_worker(session_id)
+        policy = await self._enforce_policy_with_recovery(
+            worker, "click_at", target_name=f"{x},{y}", intent=intent, confirm=confirm
+        )
 
         def op(sess, api: Api) -> dict:
             info = sess.click_coordinate(int(x), int(y), button=button, clicks=int(clicks))
@@ -954,22 +1115,23 @@ class SessionManager:
             }
             return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=20.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=20.0)
 
     async def drag_at(
         self,
-        session_id: str,
-        x1: int,
-        y1: int,
-        x2: int,
-        y2: int,
+        session_id: str | None = None,
+        x1: int = 0,
+        y1: int = 0,
+        x2: int = 0,
+        y2: int = 0,
         button: str = "left",
         duration_ms: int = 250,
+        auto_discover: bool = True,
         intent: str | None = None,
         confirm: bool = False,
     ) -> dict:
-        policy = safety_policy.enforce_action_policy("drag", intent=intent, confirm=confirm)
-        worker = self._get_worker(session_id)
+        worker = self._resolve_worker(session_id, tool_name="drag_at")
+        policy = await self._enforce_policy_with_recovery(worker, "drag", intent=intent, confirm=confirm)
 
         def op(sess, api: Api) -> dict:
             info = sess.drag_coordinate(
@@ -984,26 +1146,28 @@ class SessionManager:
                 "revision": new_rev,
                 "visual_fallback_notice": "Visual coordinate fallback (drag_at); prefer act(action='drag', target_element_id=...) when UIA/DOM targets exist.",
             }
-            return self._finalize_action(worker, sess, api, res)
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=30.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=30.0)
 
     async def type_text(
         self,
-        session_id: str,
-        text: str,
+        session_id: str | None = None,
+        text: str = "",
         press_enter: bool = False,
         input_mode: str = "unicode",
+        auto_discover: bool = True,
         intent: str | None = None,
         secret_ref: str | None = None,
     ) -> dict:
         resolved_text, is_secret = self._secret_store.resolve_value(text, secret_ref=secret_ref)
-        policy = safety_policy.enforce_action_policy(
+        worker = self._resolve_worker(session_id, tool_name="type_text")
+        policy = await self._enforce_policy_with_recovery(
+            worker,
             "type_text",
             target_name="secret_ref" if is_secret else None,
             intent=intent,
         )
-        worker = self._get_worker(session_id)
 
         def op(sess, api: Api) -> dict:
             actual_text = str(resolved_text or "")
@@ -1022,9 +1186,9 @@ class SessionManager:
                         safe_info[k] = "[REDACTED]"
                 safe_info["secret_redacted"] = True
             res = {"ok": True, **safe_info, "revision": new_rev}
-            return self._finalize_action(worker, sess, api, res)
+            return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
-        return await worker.call(op, timeout=30.0)
+        return await self._call_worker_with_recovery(worker, op, timeout=30.0)
 
 
 def _foreground_info(target_hwnd: int) -> dict[str, object]:
@@ -1047,3 +1211,42 @@ def _foreground_info(target_hwnd: int) -> dict[str, object]:
         "active_foreground_hwnd": fg,
         "active_foreground_process": proc_name,
     }
+
+
+def _snapshot_nav_state(sess) -> tuple:
+    """Capture lightweight URL/tab/dialog/foreground state before a batch step."""
+    pg = getattr(sess, "page", None)
+    url = None
+    if pg is not None:
+        try:
+            url = str(pg.url or "")
+        except Exception:
+            url = None
+    tab_cnt = None
+    active_idx = None
+    if hasattr(sess, "tabs"):
+        try:
+            tabs = sess.tabs()
+            tab_cnt = len(tabs)
+            active_idx = next((t.get("index") for t in tabs if t.get("active")), 0)
+        except Exception:
+            pass
+    pending_tabs = len(getattr(sess, "_pending_new_pages", ()) or ())
+    pending_dlgs = len(getattr(sess, "_dialogs", ()) or ())
+    hwnd = getattr(sess, "hwnd", None)
+    fg_hwnd = None
+    if hwnd is not None and sys.platform == "win32":
+        try:
+            fg_hwnd = _foreground_info(hwnd).get("active_foreground_hwnd")
+        except Exception:
+            pass
+    return (url, tab_cnt, active_idx, pending_tabs, pending_dlgs, hwnd, fg_hwnd)
+
+
+def _nav_or_modal_shifted(before: tuple, sess, step_res: dict) -> bool:
+    """Return True when URL, tab count, active tab, dialog state, or foreground window changed."""
+    delta = step_res.get("state_delta") if isinstance(step_res, dict) else None
+    if isinstance(delta, dict) and ("url" in delta or "tabs" in delta):
+        return True
+    after = _snapshot_nav_state(sess)
+    return after != before

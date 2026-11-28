@@ -86,15 +86,42 @@ def _discovery_result(payload: dict, extra_meta: dict | None = None) -> CallTool
     return CallToolResult(content=content, isError=False)
 
 
-def _error_result(exc: Exception) -> CallToolResult:
+def _action_result(
+    payload: dict,
+    extra_meta: dict | None = None,
+    *,
+    is_error: bool | None = None,
+) -> CallToolResult:
+    """Render compact JSON action outcome plus appended REV:N discovery text/crops."""
+    err_flag = (not bool(payload.get("ok", True))) if is_error is None else bool(is_error)
+    if "discovery" not in payload or payload.get("discovery") is None:
+        return CallToolResult(
+            content=[TextContent(type="text", text=_json_dumps(payload))],
+            isError=err_flag,
+        )
+    disc_res = _discovery_result(payload, extra_meta=extra_meta)
+    summary = {k: v for k, v in payload.items() if k != "discovery"}
+    return CallToolResult(
+        content=[TextContent(type="text", text=_json_dumps(summary)), *disc_res.content],
+        isError=err_flag,
+    )
+
+
+def _error_result(exc: Exception, *, discovery_bundle: dict | None = None) -> CallToolResult:
     """Convert internal CUL exceptions into structured recoverable/non-recoverable MCP errors."""
+    bundle = discovery_bundle if discovery_bundle is not None else getattr(exc, "_cul_recovery", None)
+    has_bundled_disc = isinstance(bundle, dict) and isinstance(bundle.get("discovery"), dict)
     if isinstance(exc, StaleElementError):
         payload = {
             "ok": False,
             "error_type": "StaleElementError",
             "error": str(exc),
             "recoverable": True,
-            "next_step": "Call discover(session_id) to refresh elements and revision before retrying.",
+            "next_step": (
+                "Use the refreshed REV:N element IDs below to retry."
+                if has_bundled_disc
+                else "Re-observe active elements via navigate(action='observe') before retrying."
+            ),
         }
     elif isinstance(exc, AmbiguousSessionError):
         payload = {
@@ -118,15 +145,28 @@ def _error_result(exc: Exception) -> CallToolResult:
             "error_type": "ElementNotFound",
             "error": str(exc),
             "recoverable": True,
-            "next_step": "Call discover(session_id) to list valid element IDs in the current view.",
+            "next_step": (
+                "Use the refreshed REV:N element IDs below to pick a valid element_id."
+                if has_bundled_disc
+                else "Use find() or navigate(action='observe') to list valid element IDs in the current view."
+            ),
         }
     elif isinstance(exc, PermissionError):
+        msg = str(exc)
+        needs_confirm = "confirm=True" in msg
         payload = {
             "ok": False,
             "error_type": "PermissionDenied",
-            "error": str(exc),
-            "recoverable": False,
+            "error": msg,
+            "recoverable": bool(needs_confirm),
         }
+        if needs_confirm:
+            payload["confirmation_required"] = True
+            payload["next_step"] = (
+                "Verify intent from refreshed REV:N below and retry with confirm=True if approved."
+                if has_bundled_disc
+                else "Confirm target intent and pass confirm=True if approved."
+            )
     elif isinstance(exc, LookupError):
         payload = {
             "ok": False,
@@ -174,7 +214,7 @@ def _error_result(exc: Exception) -> CallToolResult:
     elif type(exc).__name__ == "COMError":
         msg = str(exc)
         hint = (
-            "UIA tree traversal timed out (-2146233083); retry discover() or narrow scope with max_elements/filter_query."
+            "UIA tree traversal timed out (-2146233083); retry navigate(action='observe') or narrow scope with find()."
             if "-2146233083" in msg
             else "Desktop UIA provider became unavailable or dismissed; call list_desktop_windows() to verify the target window."
         )
@@ -200,20 +240,31 @@ def _error_result(exc: Exception) -> CallToolResult:
             "error": str(exc),
             "recoverable": False,
         }
-    return CallToolResult(content=[TextContent(type="text", text=_json_dumps(payload))], isError=True)
+    content: list[TextContent | ImageContent] = [TextContent(type="text", text=_json_dumps(payload))]
+    if has_bundled_disc:
+        disc_res = _discovery_result(bundle, extra_meta=bundle)
+        content.extend(disc_res.content)
+    return CallToolResult(content=content, isError=True)
 
 
-async def _dispatch_tool(coro, *, discovery_meta: dict | None = None, check_ok: bool = False) -> CallToolResult:
-    """Execute one async manager call cleanly and render JSON or discovery output."""
+async def _dispatch_tool(
+    coro,
+    *,
+    discovery_meta: dict | None = None,
+    check_ok: bool = False,
+    action_mode: bool = False,
+) -> CallToolResult:
+    """Execute one async manager call cleanly and render JSON, action, or discovery output."""
     try:
         res = await coro
+        meta = {**(discovery_meta or {}), **res} if discovery_meta is not None else res
         if check_ok and not res.get("ok"):
-            return CallToolResult(
-                content=[TextContent(type="text", text=_json_dumps(res))],
-                isError=True,
-            )
+            return _action_result(res, extra_meta=meta, is_error=True)
+        if action_mode:
+            if res.get("action") == "observe" and "discovery" in res:
+                return _discovery_result(res, extra_meta=meta)
+            return _action_result(res, extra_meta=meta)
         if "discovery" in res:
-            meta = {**(discovery_meta or {}), **res} if discovery_meta is not None else res
             return _discovery_result(res, extra_meta=meta)
         return _ok_text(res)
     except Exception as exc:  # noqa: BLE001
@@ -286,6 +337,7 @@ def _enforce_strict_tool_schemas(server: FastMCP) -> None:
 __all__ = [
     "_StrictArgModelBase",
     "_StrictFuncMetadata",
+    "_action_result",
     "_discovery_result",
     "_dispatch_tool",
     "_enforce_strict_tool_schemas",

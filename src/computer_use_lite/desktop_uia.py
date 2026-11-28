@@ -28,6 +28,7 @@ import contextlib
 import ctypes
 from ctypes import wintypes
 import hashlib
+import hmac
 import os
 import sys
 import threading
@@ -872,8 +873,18 @@ class DesktopSession:
             return self._safe_element_value(self._element(el))
         return self._call(run)
 
-    def signature(self, target=None):
+    def signature(self, target=None, *, is_secret: bool = False):
         """Lightweight O(1) signature without running a full UIA tree scan."""
+        from .state import _EPHEMERAL_HMAC_KEY, is_sensitive_name
+
+        redact_secret = bool(
+            is_secret
+            or (
+                isinstance(target, dict)
+                and (target.get("is_password") or is_sensitive_name(target.get("name")))
+            )
+        )
+
         def run():
             focus_fp = ""
             try:
@@ -884,6 +895,13 @@ class DesktopSession:
                     f_val = self._safe_element_value(foc) or ""
                     if f_val == "[REDACTED]":
                         focus_fp = f"{f_type}:{f_name}:[REDACTED]"
+                    elif redact_secret or is_sensitive_name(f_name):
+                        digest = (
+                            hmac.new(_EPHEMERAL_HMAC_KEY, f_val.encode("utf-8"), hashlib.sha256).hexdigest()[:12]
+                            if f_val
+                            else ""
+                        )
+                        focus_fp = f"{f_type}:{f_name}:len={len(f_val)}:hmac:{digest}" if f_val else f"{f_type}:{f_name}:[REDACTED]"
                     else:
                         vh = hashlib.sha256(f_val.encode("utf-8")).hexdigest()[:12] if f_val else ""
                         focus_fp = f"{f_type}:{f_name}:len={len(f_val)}:h={vh}"
@@ -897,6 +915,9 @@ class DesktopSession:
                     parts = []
                     if tv == "[REDACTED]":
                         parts.append("[REDACTED]")
+                    elif tv and redact_secret:
+                        digest = hmac.new(_EPHEMERAL_HMAC_KEY, tv.encode("utf-8"), hashlib.sha256).hexdigest()[:12]
+                        parts.append(f"len={len(tv)}:hmac:{digest}")
                     elif tv:
                         th = hashlib.sha256(tv.encode("utf-8")).hexdigest()[:12]
                         parts.append(f"len={len(tv)}:h={th}")
