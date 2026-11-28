@@ -212,17 +212,21 @@ class SessionManager:
         with self._lock:
             items = list(self._sessions.items())
         if not items:
-            raise SessionNotFoundError(
+            exc = SessionNotFoundError(
                 "No active sessions. Call open_browser() or open_desktop() first."
             )
+            exc._cul_active_session_ids = []
+            raise exc
         if len(items) > 1:
             choices = ", ".join(
                 f"{sid} ({getattr(w, 'kind', 'unknown')}: {state.sanitize_ui_text(getattr(w, 'target_summary', ''), max_len=50)})"
                 for sid, w in items
             )
-            raise AmbiguousSessionError(
+            exc = AmbiguousSessionError(
                 f"Multiple active sessions ({len(items)}): {choices}. Pass explicit session_id."
             )
+            exc._cul_active_session_ids = [sid for sid, _ in items]
+            raise exc
         sid, worker = items[0]
         api = getattr(worker, "_api", None)
         rev = int(api.resolver.revision) if api is not None else 0
@@ -239,6 +243,8 @@ class SessionManager:
         return worker
 
     def _attach_recovery_to_exc(self, exc: Exception, worker: _SessionWorker, api: Api) -> None:
+        exc._cul_session_id = worker.session_id
+        exc._cul_active_session_ids = self.active_session_ids()
         if not isinstance(exc, (StaleElementError, KeyError, PermissionError)):
             return
         if isinstance(exc, PermissionError) and "confirm=True" not in str(exc):
@@ -265,7 +271,10 @@ class SessionManager:
         def wrapped(sess, api: Api):
             self._ensure_worker_crawler(worker, api=api)
             try:
-                return fn(sess, api)
+                out = fn(sess, api)
+                if isinstance(out, dict):
+                    out.setdefault("session_id", worker.session_id)
+                return out
             except Exception as exc:
                 self._attach_recovery_to_exc(exc, worker, api)
                 raise
@@ -276,6 +285,8 @@ class SessionManager:
         try:
             return safety_policy.enforce_action_policy(action, **policy_kw)
         except PermissionError as exc:
+            exc._cul_session_id = worker.session_id
+            exc._cul_active_session_ids = self.active_session_ids()
             if "confirm=True" in str(exc):
                 try:
                     disc = await worker.call(
@@ -888,7 +899,9 @@ class SessionManager:
         if crawler is not None:
             crawler.close()
         if worker is None:
-            raise SessionNotFoundError(f"Unknown session_id {session_id!r}")
+            exc = SessionNotFoundError(f"Unknown session_id {session_id!r}")
+            exc._cul_active_session_ids = self.active_session_ids()
+            raise exc
         self._audit_event(
             {"action": "session_close", "session_id": session_id, "kind": worker.kind},
             worker=worker,
@@ -899,6 +912,10 @@ class SessionManager:
         if no_sessions:
             self._cursor_coordinator.reset()
         return {"ok": True, "closed": session_id}
+
+    def active_session_ids(self) -> list[str]:
+        with self._lock:
+            return list(self._sessions.keys())
 
     def list_sessions(self) -> list[dict]:
         with self._lock:
@@ -993,6 +1010,7 @@ class SessionManager:
             out = api.ground_blind_regions(region_index=region_index, parser=parser, render_som=render_som)
             return {
                 "ok": True,
+                "session_id": worker.session_id,
                 "provider": out["provider"],
                 "marks": out["marks"],
                 "stats": out["stats"],
@@ -1015,7 +1033,9 @@ class SessionManager:
         worker = self._resolve_worker(session_id, tool_name="find")
 
         def op(_sess, api: Api) -> dict:
-            return api.find(query=query, role=role, max_results=max_results, refresh=refresh)
+            out = api.find(query=query, role=role, max_results=max_results, refresh=refresh)
+            out["session_id"] = worker.session_id
+            return out
 
         return await worker.call(op, timeout=25.0)
 
@@ -1034,13 +1054,16 @@ class SessionManager:
         budget_s = max(0.1, min(int(timeout_ms), 30000) / 1000.0)
 
         def op(_sess, api: Api) -> dict:
-            return api.wait_for(
+            out = api.wait_for(
                 condition=condition,
                 value=value,
                 role=role,
                 timeout_ms=timeout_ms,
                 poll_interval_ms=poll_interval_ms,
             )
+            if isinstance(out, dict):
+                out.setdefault("session_id", worker.session_id)
+            return out
 
         return await worker.call(op, timeout=budget_s + 5.0)
 
@@ -1050,7 +1073,10 @@ class SessionManager:
         worker = self._resolve_worker(session_id, tool_name="inspect")
 
         def op(_sess, api: Api) -> dict:
-            return api.inspect_element(element_id)
+            out = api.inspect_element(element_id)
+            if isinstance(out, dict):
+                out.setdefault("session_id", worker.session_id)
+            return out
 
         return await self._call_worker_with_recovery(worker, op, timeout=15.0)
 

@@ -124,20 +124,30 @@ def _error_result(exc: Exception, *, discovery_bundle: dict | None = None) -> Ca
             ),
         }
     elif isinstance(exc, AmbiguousSessionError):
+        active_ids = getattr(exc, "_cul_active_session_ids", None)
         payload = {
             "ok": False,
             "error_type": "AmbiguousSession",
             "error": str(exc),
             "recoverable": True,
-            "next_step": "Call list_sessions() and pass an explicit session_id.",
+            "next_step": (
+                "Pass one of active_session_ids directly as session_id."
+                if active_ids
+                else "Pass an explicit session_id from a prior open_browser()/open_desktop() response."
+            ),
         }
     elif isinstance(exc, SessionNotFoundError):
+        active_ids = getattr(exc, "_cul_active_session_ids", None)
         payload = {
             "ok": False,
             "error_type": "SessionNotFound",
             "error": str(exc),
             "recoverable": True,
-            "next_step": "Call list_sessions() or open a session with open_browser()/open_desktop().",
+            "next_step": (
+                "Pass an ID from active_session_ids as session_id or open a session with open_browser()/open_desktop()."
+                if active_ids
+                else "Open a session with open_browser() or open_desktop() first."
+            ),
         }
     elif isinstance(exc, KeyError):
         payload = {
@@ -176,12 +186,17 @@ def _error_result(exc: Exception, *, discovery_bundle: dict | None = None) -> Ca
             "next_step": "Call list_desktop_windows() to see active window HWNDs.",
         }
     elif isinstance(exc, SessionLimitError):
+        active_ids = getattr(exc, "_cul_active_session_ids", None)
         payload = {
             "ok": False,
             "error_type": "SessionLimitReached",
             "error": str(exc),
             "recoverable": True,
-            "next_step": "Call list_sessions() and close_session(session_id) on idle sessions.",
+            "next_step": (
+                "Close an idle session from active_session_ids via close_session(session_id)."
+                if active_ids
+                else "Close an idle session via close_session(session_id) before opening another."
+            ),
         }
     elif isinstance(exc, UserInterruptedError):
         payload = {
@@ -240,6 +255,14 @@ def _error_result(exc: Exception, *, discovery_bundle: dict | None = None) -> Ca
             "error": str(exc),
             "recoverable": False,
         }
+    active_ids = getattr(exc, "_cul_active_session_ids", None)
+    if active_ids is not None:
+        payload.setdefault("active_session_ids", list(active_ids))
+    err_sid = getattr(exc, "_cul_session_id", None)
+    if not err_sid and has_bundled_disc:
+        err_sid = bundle.get("session_id")
+    if err_sid:
+        payload.setdefault("session_id", err_sid)
     content: list[TextContent | ImageContent] = [TextContent(type="text", text=_json_dumps(payload))]
     if has_bundled_disc:
         disc_res = _discovery_result(bundle, extra_meta=bundle)
