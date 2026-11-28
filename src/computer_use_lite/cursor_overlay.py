@@ -614,10 +614,10 @@ def build_overlay_init_script() -> str:
       position:'fixed', inset:'0px', pointerEvents:'none', zIndex:'2147483646',
       opacity:'0', willChange:'opacity',
       boxShadow: [
-        'inset 0 0 18px rgba(14, 159, 110, 0.48)',
-        'inset 0 0 42px rgba(14, 159, 110, 0.32)',
-        'inset 0 0 84px rgba(14, 159, 110, 0.18)',
-        'inset 0 0 138px rgba(14, 159, 110, 0.10)',
+        'inset 0 0 18px rgba(14, 159, 110, 0.34)',
+        'inset 0 0 42px rgba(14, 159, 110, 0.22)',
+        'inset 0 0 84px rgba(14, 159, 110, 0.12)',
+        'inset 0 0 138px rgba(14, 159, 110, 0.06)',
       ].join(', '),
     }});
 

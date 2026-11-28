@@ -115,6 +115,11 @@ def inspect_element_metadata(session, el) -> dict:
               selected: Boolean(o.selected),
             }}));
           }}
+          if (this.placeholder !== undefined && this.placeholder !== '') {{
+            out.placeholder = isSecret ? '[REDACTED]' : String(this.placeholder).slice(0, 200);
+          }} else if (this.getAttribute && this.getAttribute('placeholder')) {{
+            out.placeholder = isSecret ? '[REDACTED]' : String(this.getAttribute('placeholder')).slice(0, 200);
+          }}
           if (this.value !== undefined || roleLow === 'textbox' || roleLow === 'searchbox') {{
             out.value = isSecret ? '[REDACTED]' : String(this.value !== undefined ? this.value : (this.textContent || '')).slice(0, 400);
           }}
@@ -173,7 +178,7 @@ def perform_element_action(session, el, action, value=None, clear=True) -> dict:
                     hit_box = [x - 1, y - 1, 2, 2] if node_state.get("click_rel_offset") else bx
                     verification_scope = session._verify_top_frame_hit(ref, hit_box)
                 elif node_state.get("in_iframe"):
-                    verification_scope = "same_origin_ancestor_verified"
+                    verification_scope = session._verify_top_frame_hit(ref, [x - 1, y - 1, 2, 2])
 
         cid = cursor_for_action(action, role=el.get("role"), enabled=(el.get("enabled") is not False))
         session._move_cursor(x, y, cid, halo=bx)
@@ -266,14 +271,22 @@ def drag_element(session, el, to_x=None, to_y=None, to_el=None, steps=12) -> dic
         cid = cursor_for_action("click", role=el.get("role"))
         session._move_cursor(sx, sy, cid, halo=bx)
         session.page.mouse.move(sx, sy)
-        session.page.mouse.down()
         n = max(4, min(int(steps), 40))
-        for i in range(1, n + 1):
-            ix = sx + (dx - sx) * (i / n)
-            iy = sy + (dy - sy) * (i / n)
-            session.page.mouse.move(ix, iy)
-        session._move_cursor(dx, dy, cid)
-        session.page.mouse.up()
+        pressed = False
+        try:
+            session.page.mouse.down()
+            pressed = True
+            for i in range(1, n + 1):
+                ix = sx + (dx - sx) * (i / n)
+                iy = sy + (dy - sy) * (i / n)
+                session.page.mouse.move(ix, iy)
+            session._move_cursor(dx, dy, cid)
+        finally:
+            if pressed:
+                try:
+                    session.page.mouse.up()
+                except Exception:
+                    pass
         return {
             "x": round(sx, 1),
             "y": round(sy, 1),

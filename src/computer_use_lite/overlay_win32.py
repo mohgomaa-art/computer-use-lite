@@ -206,6 +206,8 @@ def _load_win32():
     u32.LoadCursorW.restype = wintypes.HANDLE
     u32.SetCursor.argtypes = [wintypes.HANDLE]
     u32.SetCursor.restype = wintypes.HANDLE
+    u32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+    u32.GetCursorPos.restype = wintypes.BOOL
 
     gdi.CreateCompatibleDC.argtypes = [wintypes.HDC]
     gdi.CreateCompatibleDC.restype = wintypes.HDC

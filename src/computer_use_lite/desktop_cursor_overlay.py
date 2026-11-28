@@ -22,7 +22,10 @@ import sys
 
 from .overlay_manager import (
     DesktopCursorOverlay,
+    OverlayManager,
+    close_overlay_manager,
     enumerate_monitors_with_dpi,
+    get_overlay_manager,
     resolve_desktop_glide_ms,
     resolve_desktop_overlay_enabled,
     resolve_desktop_takeover_glow_enabled,
@@ -34,6 +37,7 @@ from .overlay_sprites import (
     _render_monitor_glow_bgra,
     _rgba_hex,
     _to_premul_bgra,
+    render_exit_pill_bgra,
 )
 from .overlay_win32 import (
     OVERLAY_CLASS_PREFIX,
@@ -49,8 +53,12 @@ __all__ = [
     "CUL_GREEN_RGB",
     "DesktopCursorOverlay",
     "OVERLAY_CLASS_PREFIX",
+    "OverlayManager",
+    "close_overlay_manager",
     "enumerate_monitors_with_dpi",
+    "get_overlay_manager",
     "is_overlay_hwnd",
+    "render_exit_pill_bgra",
     "resolve_desktop_glide_ms",
     "resolve_desktop_overlay_enabled",
     "resolve_desktop_takeover_glow_enabled",

@@ -165,7 +165,7 @@ def _render_monitor_glow_bgra(
     height: int,
     dpi: int = 96,
     *,
-    subtle: bool = False,
+    subtle: bool = True,
 ) -> bytes:
     """Render soft multi-layer #0E9F6E inset perimeter glow for a monitor surface."""
     from PIL import Image, ImageDraw, ImageFilter
@@ -201,3 +201,49 @@ def _render_monitor_glow_bgra(
     if subtle:
         im = im.filter(ImageFilter.GaussianBlur(radius=max(1.5, 3.0 * scale)))
     return _to_premul_bgra(im)
+
+
+def render_exit_pill_bgra(
+    dpi: int = 96,
+    text: str = "Agent Active  |  ESC to Exit MCP",
+    *,
+    hovered: bool = False,
+) -> tuple[bytes, int, int]:
+    """Render a crisp floating obsidian Exit-MCP control pill bitmap as premultiplied BGRA."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    scale = max(1.0, float(dpi) / 96.0)
+    font_px = max(11, round(13 * scale))
+    try:
+        font = ImageFont.load_default(size=font_px)
+    except TypeError:
+        font = ImageFont.load_default()
+    probe = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    td = ImageDraw.Draw(probe)
+    bbox = td.textbbox((0, 0), text, font=font)
+    text_w = max(120, int(bbox[2] - bbox[0]))
+    text_h = max(12, int(bbox[3] - bbox[1]))
+    pad_x = round(14 * scale)
+    dot_r = max(3, round(4 * scale))
+    gap = round(10 * scale)
+    w = max(round(168 * scale), pad_x * 2 + dot_r * 2 + gap + text_w)
+    h = max(round(28 * scale), min(round(52 * scale), text_h + round(14 * scale)))
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    fill_col = (20, 32, 54, 242) if hovered else (15, 23, 42, 232)
+    rim_col = (16, 185, 129, 255) if hovered else (14, 159, 110, 228)
+    radius = h // 2
+    draw.rounded_rectangle(
+        (1, 1, w - 2, h - 2),
+        radius=radius,
+        fill=fill_col,
+        outline=rim_col,
+        width=max(1, round(1.5 * scale)),
+    )
+    dcx = pad_x + dot_r
+    dcy = h // 2
+    draw.ellipse((dcx - dot_r, dcy - dot_r, dcx + dot_r, dcy + dot_r), fill=(16, 185, 129, 255))
+    tx = dcx + dot_r + gap
+    ty = max(2, (h - text_h) // 2 - int(bbox[1]))
+    draw.text((tx, ty), text, font=font, fill=(241, 245, 249, 255))
+    return _to_premul_bgra(im), int(w), int(h)

@@ -101,6 +101,7 @@ _NODE_PROBE_JS = """function(doScroll) {
   const win = doc.defaultView || window;
   const cs = win.getComputedStyle(elem);
   if (elem.disabled || elem.getAttribute('aria-disabled') === 'true' ||
+      (elem.closest && elem.closest('[inert]')) ||
       cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none') {
     return {disabled: true};
   }

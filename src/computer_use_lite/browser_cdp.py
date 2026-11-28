@@ -96,7 +96,11 @@ class BrowserSession:
         self._cursor_doc_script_ids = {}
         self._sig_hmac_key = os.urandom(32)
         self.show_cursor = resolve_overlay_enabled(bool(headless) and not bool(connect), show_cursor)
-        self.takeover_glow = resolve_takeover_glow_enabled(takeover_glow)
+        explicit_glow_env = bool(os.environ.get("CUL_TAKEOVER_GLOW", "").strip())
+        if headless and not connect and takeover_glow is None and not explicit_glow_env:
+            self.takeover_glow = self.show_cursor
+        else:
+            self.takeover_glow = resolve_takeover_glow_enabled(takeover_glow)
         self._takeover_guard = None
         if self.takeover_glow:
             self.show_cursor = True
@@ -135,8 +139,14 @@ class BrowserSession:
                 self._ensure_cursor_mounted()
             if self.takeover_glow:
                 self._dispatch_cursor("setTakeoverGlow", True)
-                self._takeover_guard = TakeoverGuard(on_release=lambda _r: self._on_takeover_release())
-                self._takeover_guard.arm()
+                if not self.headless:
+                    from .overlay_manager import get_overlay_manager
+
+                    self._takeover_guard = TakeoverGuard(
+                        on_release=lambda _r: self._on_takeover_release(),
+                        on_exit=get_overlay_manager().request_exit,
+                    )
+                    self._takeover_guard.arm()
         except Exception:
             try:
                 if self.browser is not None:
@@ -683,12 +693,13 @@ class BrowserSession:
         return float(off[0]), float(off[1])
 
     def _verify_top_frame_hit(self, ref, box):
-        """Confirm top-level compositor hit at center lands on target frame owner or inner node."""
+        """Confirm top-level compositor hit at center lands on target frame owner, inner node, or descendant."""
         cx = int(round(box[0] + box[2] / 2.0))
         cy = int(round(box[1] + box[3] / 2.0))
         fid = (ref or {}).get("frame_id")
         psid = (ref or {}).get("parent_cdp_session_id")
         target_bid = (ref or {}).get("backend_node_id")
+        sid = (ref or {}).get("cdp_session_id")
         owner_bid = None
         if fid:
             resolved = self._resolve_oopif_owner(fid, [psid, None])
@@ -716,6 +727,44 @@ class BrowserSession:
             return "verified_top_hit"
         if target_bid is not None and hit_bid == target_bid:
             return "verified_top_hit"
+        if not fid and not sid and hit_bid is not None and target_bid is not None:
+            hit_oid = None
+            tgt_oid = None
+            try:
+                hit_oid = (self._cdp_send("DOM.resolveNode", {"backendNodeId": hit_bid}).get("object") or {}).get("objectId")
+                tgt_oid = (self._cdp_send("DOM.resolveNode", {"backendNodeId": target_bid}).get("object") or {}).get("objectId")
+                if hit_oid and tgt_oid:
+                    res = self._cdp_send(
+                        "Runtime.callFunctionOn",
+                        {
+                            "objectId": tgt_oid,
+                            "functionDeclaration": """function(hitEl) {
+                              if (!hitEl) return false;
+                              if (this === hitEl || (this.contains && this.contains(hitEl))) return true;
+                              if (hitEl.tagName === 'LABEL' && hitEl.control === this) return true;
+                              let cur = this;
+                              while (cur && cur.ownerDocument && cur.ownerDocument.defaultView && cur.ownerDocument.defaultView.frameElement) {
+                                const fe = cur.ownerDocument.defaultView.frameElement;
+                                if (fe === hitEl) return true;
+                                cur = fe;
+                              }
+                              return false;
+                            }""",
+                            "arguments": [{"objectId": hit_oid}],
+                            "returnByValue": True,
+                        },
+                    )
+                    if (res.get("result") or {}).get("value") is True:
+                        return "verified_top_hit"
+            except Exception:
+                pass
+            finally:
+                for oid in (hit_oid, tgt_oid):
+                    if oid:
+                        try:
+                            self._cdp_send("Runtime.releaseObject", {"objectId": oid})
+                        except Exception:
+                            pass
         if fid and hit_fid and hit_fid != fid:
             raise StaleElementError(f"element occluded by parent/sibling frame overlay at ({cx}, {cy})")
         raise StaleElementError(f"element occluded by parent overlay at ({cx}, {cy})")
@@ -755,7 +804,7 @@ class BrowserSession:
                 raise StaleElementError(f"{el.get('id') or 'element'} scrolled out of viewport")
             self._verify_top_frame_hit(ref, new)
         elif info.get("in_iframe"):
-            pass
+            self._verify_top_frame_hit(ref, new)
         old = el["box"]
         if max(abs(old[i] - new[i]) for i in range(4)) > tolerance:
             raise StaleElementError(
@@ -872,7 +921,7 @@ class BrowserSession:
         if halo is not None:
             opts["halo"] = [round(float(v), 1) for v in halo[:4]]
         self._dispatch_cursor(
-            "moveTo", round(float(x), 1), round(float(y), 1), cursor_id, opts, await_promise=self.cursor_glide_ms > 0
+            "moveTo", round(float(x), 1), round(float(y), 1), cursor_id, opts, await_promise=False
         )
 
     def set_cursor_busy(self, flag: bool) -> None:

@@ -890,7 +890,7 @@ def test_cursor_fixes_a_to_g_regressions(monkeypatch):
 
 
 def test_takeover_glow_default_off_and_guard_state_machine(monkeypatch):
-    """Verify CUL_TAKEOVER_GLOW=1 flag default OFF, glow UI, and Esc interrupt state machine."""
+    """Verify CUL_TAKEOVER_GLOW default ON (opt-out via 0), glow UI, and Esc interrupt state machine."""
     from computer_use_lite import mcp_server, takeover_guard
     from computer_use_lite.takeover_guard import (
         InputEvent,
@@ -901,6 +901,8 @@ def test_takeover_glow_default_off_and_guard_state_machine(monkeypatch):
     )
 
     monkeypatch.delenv("CUL_TAKEOVER_GLOW", raising=False)
+    assert resolve_takeover_glow_enabled() is True
+    monkeypatch.setenv("CUL_TAKEOVER_GLOW", "0")
     assert resolve_takeover_glow_enabled() is False
 
     # Injectable fake hook backend covering idle -> armed -> active -> interrupted + injected ignore + watchdog

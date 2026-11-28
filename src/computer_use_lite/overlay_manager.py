@@ -30,13 +30,22 @@ import time
 from .cursor_overlay import CURSOR_SPECS
 from . import overlay_win32 as _ow32
 from . import platform_win32
-from .overlay_sprites import CUL_GREEN, CUL_GREEN_RGB, _render_cursor_sprite, _render_monitor_glow_bgra, _to_premul_bgra
+from .overlay_sprites import (
+    CUL_GREEN,
+    CUL_GREEN_RGB,
+    _render_cursor_sprite,
+    _render_monitor_glow_bgra,
+    _to_premul_bgra,
+    render_exit_pill_bgra,
+)
 from .overlay_win32 import (
     OVERLAY_CLASS_PREFIX,
     _ACTIVE_OVERLAYS,
     _CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
     _FRAME_NS,
+    _HTCLIENT,
     _HTTRANSPARENT,
+    _IDC_HAND,
     _INFINITE,
     _MA_NOACTIVATE,
     _PM_REMOVE,
@@ -48,9 +57,12 @@ from .overlay_win32 import (
     _WM_APP_SYNC,
     _WM_CLOSE,
     _WM_DESTROY,
+    _WM_LBUTTONUP,
     _WM_MOUSEACTIVATE,
+    _WM_MOUSEMOVE,
     _WM_NCHITTEST,
     _WM_QUIT,
+    _WM_SETCURSOR,
     _WS_EX_LAYERED,
     _WS_EX_NOACTIVATE,
     _WS_EX_TOOLWINDOW,
@@ -61,7 +73,7 @@ from .overlay_win32 import (
     _get_wndclass_types,
     _load_win32,
 )
-from .takeover_guard import resolve_takeover_glow_enabled
+from .takeover_guard import TakeoverGuard, resolve_hide_os_cursor_enabled, resolve_takeover_glow_enabled
 
 _BUSY_SHAPE_DELAY_S = 0.35
 _ERROR_RESET_S = 0.90
@@ -146,17 +158,24 @@ class DesktopCursorOverlay:
         initial_xy: tuple[float, float] = (0.0, 0.0),
         glide_ms: int | None = None,
         takeover_glow: bool | None = None,
+        on_exit_requested=None,
     ):
         self.glide_ms = resolve_desktop_glide_ms(glide_ms)
         self.takeover_glow_enabled = resolve_desktop_takeover_glow_enabled(takeover_glow)
         self.hwnd: int = 0
         self._halo_hwnd: int = 0
+        self._pill_hwnd: int = 0
         self.thread_ident: int | None = None
         self.excluded_from_capture: bool = False
         self._lock = threading.Lock()
         self._ready = threading.Event()
         self._closed = False
         self._init_error: Exception | None = None
+        self._on_exit_requested = on_exit_requested
+        self._exit_fired = False
+        self._pill_hovered = False
+        self._pill_cache: dict[tuple, tuple[bytes, int, int]] = {}
+        self._corner_dwell_since: float = 0.0
 
         ix, iy = float(initial_xy[0]), float(initial_xy[1])
         self._state = {
@@ -210,6 +229,7 @@ class DesktopCursorOverlay:
         self._hinst = None
         self._cursor_surf: _LayeredSurface | None = None
         self._halo_surf: _LayeredSurface | None = None
+        self._pill_surf: _LayeredSurface | None = None
         self._glow_layers: list[tuple[int, int, int, int, _LayeredSurface, bytes]] = []
         self._animating = False
         self._dirty = False
@@ -247,13 +267,31 @@ class DesktopCursorOverlay:
             def _wndproc(hwnd, msg, wp, lp):
                 if msg == _WM_MOUSEACTIVATE:
                     return _MA_NOACTIVATE
+                if hwnd == self._pill_hwnd:
+                    if msg == _WM_NCHITTEST:
+                        return _HTCLIENT
+                    if msg == _WM_SETCURSOR:
+                        try:
+                            u32.SetCursor(u32.LoadCursorW(None, ctypes.c_void_p(_IDC_HAND)))
+                        except Exception:
+                            pass
+                        return 1
+                    if msg == _WM_MOUSEMOVE:
+                        with self._lock:
+                            if not self._pill_hovered:
+                                self._pill_hovered = True
+                                self._dirty = True
+                        return 0
+                    if msg == _WM_LBUTTONUP:
+                        self._fire_exit("exit_pill_click")
+                        return 0
                 if msg == _WM_NCHITTEST:
                     return _HTTRANSPARENT
                 if msg == _WM_APP_SYNC:
                     self._dirty = True
                     return 0
                 if msg == _WM_CLOSE:
-                    for h in [self._halo_hwnd, self.hwnd, *(surf.hwnd for *_, surf, _ in self._glow_layers)]:
+                    for h in [self._pill_hwnd, self._halo_hwnd, self.hwnd, *(surf.hwnd for *_, surf, _ in self._glow_layers)]:
                         if h:
                             u32.DestroyWindow(wintypes.HWND(h))
                     return 0
@@ -275,17 +313,24 @@ class DesktopCursorOverlay:
                 _WS_EX_LAYERED | _WS_EX_TRANSPARENT | _WS_EX_TOPMOST
                 | _WS_EX_TOOLWINDOW | _WS_EX_NOACTIVATE
             )
+            pill_ex_style = (
+                _WS_EX_LAYERED | _WS_EX_TOPMOST
+                | _WS_EX_TOOLWINDOW | _WS_EX_NOACTIVATE
+            )
             self.hwnd = self._create_overlay_hwnd(u32, ex_style)
             self._halo_hwnd = self._create_overlay_hwnd(u32, ex_style)
+            self._pill_hwnd = self._create_overlay_hwnd(u32, pill_ex_style)
             self._cursor_surf = _LayeredSurface(u32, gdi, self.hwnd)
             self._halo_surf = _LayeredSurface(u32, gdi, self._halo_hwnd)
+            self._pill_surf = _LayeredSurface(u32, gdi, self._pill_hwnd)
 
             with _REGISTRY_LOCK:
                 _ACTIVE_OVERLAYS[self.hwnd] = self
                 _ACTIVE_OVERLAYS[self._halo_hwnd] = self
+                _ACTIVE_OVERLAYS[self._pill_hwnd] = self
 
             excl_ok = True
-            for h in (self.hwnd, self._halo_hwnd):
+            for h in (self.hwnd, self._halo_hwnd, self._pill_hwnd):
                 try:
                     excl_ok = bool(u32.SetWindowDisplayAffinity(wintypes.HWND(h), _WDA_EXCLUDEFROMCAPTURE)) and excl_ok
                 except Exception:
@@ -362,13 +407,15 @@ class DesktopCursorOverlay:
             except Exception:
                 pass
         with _REGISTRY_LOCK:
-            for h in [self.hwnd, self._halo_hwnd, *(surf.hwnd for *_, surf, _ in self._glow_layers)]:
+            for h in [self.hwnd, self._halo_hwnd, self._pill_hwnd, *(surf.hwnd for *_, surf, _ in self._glow_layers)]:
                 if h:
                     _ACTIVE_OVERLAYS.pop(h, None)
         if self._cursor_surf is not None:
             self._cursor_surf.free()
         if self._halo_surf is not None:
             self._halo_surf.free()
+        if self._pill_surf is not None:
+            self._pill_surf.free()
         for *_, surf, _ in self._glow_layers:
             surf.free()
         self._glow_layers.clear()
@@ -379,6 +426,7 @@ class DesktopCursorOverlay:
                 pass
         self.hwnd = 0
         self._halo_hwnd = 0
+        self._pill_hwnd = 0
 
     def _sprite_for(self, cursor_id: str, pressed: bool) -> tuple[object, bytes, int, int]:
         from PIL import Image
@@ -576,6 +624,8 @@ class DesktopCursorOverlay:
             self._cursor_surf.hide()
             if self._halo_surf is not None:
                 self._halo_surf.hide()
+            if self._pill_surf is not None:
+                self._pill_surf.hide()
             for *_, surf, _ in self._glow_layers:
                 surf.hide()
             return
@@ -588,6 +638,7 @@ class DesktopCursorOverlay:
         ) = frame_state
 
         self._update_glow_layers(now, glow_active, glow_alpha, pulse_t0)
+        self._update_pill_and_corner(now, glow_active, glow_alpha)
         self._update_halo_layer(halo_box, halo_tone)
 
         render_cursor_id = "progress" if show_busy else cid
@@ -643,6 +694,82 @@ class DesktopCursorOverlay:
         if not self._closed and self.hwnd and self._u32 is not None:
             self._u32.PostMessageW(wintypes.HWND(self.hwnd), _WM_APP_SYNC, 0, 0)
 
+    def set_on_exit_requested(self, cb) -> None:
+        with self._lock:
+            self._on_exit_requested = cb
+            self._exit_fired = False
+        self._post_sync()
+
+    def _fire_exit(self, reason: str) -> None:
+        with self._lock:
+            if self._exit_fired:
+                return
+            self._exit_fired = True
+            cb = self._on_exit_requested
+        if cb is not None:
+            threading.Thread(target=cb, args=(reason,), name="CULExitTrigger", daemon=True).start()
+
+    def _update_pill_and_corner(self, now: float, glow_active: bool, glow_alpha: float) -> None:
+        mons = enumerate_monitors_with_dpi()
+        if mons and self._on_exit_requested is not None and not self._exit_fired and self._u32 is not None:
+            mon0 = mons[0]
+            pt = wintypes.POINT()
+            try:
+                if self._u32.GetCursorPos(ctypes.byref(pt)):
+                    in_corner = (
+                        mon0["left"] <= pt.x < mon0["left"] + 10
+                        and mon0["top"] <= pt.y < mon0["top"] + 10
+                    )
+                    if in_corner:
+                        if self._corner_dwell_since <= 0.0:
+                            self._corner_dwell_since = now
+                        elif (now - self._corner_dwell_since) >= 0.50:
+                            self._fire_exit("corner_dwell")
+                    else:
+                        self._corner_dwell_since = 0.0
+            except Exception:
+                pass
+
+        surf = self._pill_surf
+        if surf is None:
+            return
+        if (not glow_active and glow_alpha <= 0.0) or not mons:
+            surf.hide()
+            return
+        mon0 = mons[0]
+        dpi = int(mon0.get("dpi", 96) or 96)
+        with self._lock:
+            hovered = self._pill_hovered
+        key = ("pill", dpi, hovered)
+        pw_ph = self._pill_cache.get(key)
+        if pw_ph is None:
+            bgra, pw, ph = render_exit_pill_bgra(dpi=dpi, hovered=hovered)
+            pw_ph = (bgra, pw, ph)
+            self._pill_cache[key] = pw_ph
+        bgra, pw, ph = pw_ph
+        pl = mon0["left"] + (mon0["width"] - pw) // 2
+        pt_y = mon0["top"] + max(6, round(10 * (dpi / 96.0)))
+        if hovered and self._u32 is not None:
+            pt = wintypes.POINT()
+            try:
+                if self._u32.GetCursorPos(ctypes.byref(pt)) and not (
+                    pl <= pt.x < pl + pw and pt_y <= pt.y < pt_y + ph
+                ):
+                    with self._lock:
+                        self._pill_hovered = False
+                    hovered = False
+                    key = ("pill", dpi, False)
+                    if key not in self._pill_cache:
+                        self._pill_cache[key] = render_exit_pill_bgra(dpi=dpi, hovered=False)
+                    bgra, pw, ph = self._pill_cache[key]
+            except Exception:
+                pass
+        const_alpha = max(120, min(255, int(round(255 * (glow_alpha if not glow_active else 1.0)))))
+        need_pixels = surf.pixel_key != key
+        surf.present(pl, pt_y, pw, ph, bgra if need_pixels else None, const_alpha=const_alpha)
+        if need_pixels:
+            surf.pixel_key = key
+
     def move_to(
         self,
         x: float,
@@ -650,7 +777,7 @@ class DesktopCursorOverlay:
         cursor_id: str = "pointer",
         *,
         box: list[float] | None = None,
-        wait: bool = True,
+        wait: bool = False,
     ) -> None:
         """Visually glide the layered 3D cursor without touching SendInput or window focus."""
         if self._closed or not self.hwnd:
@@ -808,9 +935,9 @@ class DesktopCursorOverlay:
         pulse = 1.0
         if glow_active and glow_alpha >= 1.0:
             phase = ((now - pulse_t0) / _GLOW_PULSE_PERIOD_S) * 2.0 * math.pi
-            pulse = 0.725 + 0.175 * math.sin(phase)
+            pulse = 0.465 + 0.085 * math.sin(phase)
         else:
-            pulse = 0.85 * glow_alpha
+            pulse = 0.55 * glow_alpha
         const_alpha = max(0, min(255, int(round(pulse * 255))))
         for left, top, width, height, surf, bgra in self._glow_layers:
             initial = surf.pixel_key != ("glow", width, height)
@@ -847,6 +974,7 @@ class DesktopCursorOverlay:
                 **self._state,
                 "hwnd": self.hwnd,
                 "halo_hwnd": self._halo_hwnd,
+                "pill_hwnd": self._pill_hwnd,
                 "glow_hwnds": [surf.hwnd for *_, surf, _ in self._glow_layers],
                 "thread_ident": self.thread_ident,
                 "excluded_from_capture": self.excluded_from_capture,
@@ -864,3 +992,168 @@ class DesktopCursorOverlay:
                 pass
         if self._thread.is_alive() and threading.current_thread() is not self._thread:
             self._thread.join(timeout=2.0)
+
+
+class OverlayManager:
+    """Process-wide singleton owning at most one active DesktopCursorOverlay and TakeoverGuard."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._overlay: DesktopCursorOverlay | None = None
+        self._guard: TakeoverGuard | None = None
+        self._sessions: set[str] = set()
+        self._release_cbs: dict[str, object] = {}
+        self._on_exit_cb = None
+        self._os_cursor_hidden = False
+
+    def set_on_exit(self, cb) -> None:
+        with self._lock:
+            self._on_exit_cb = cb
+            ov = self._overlay
+            guard = self._guard
+        if ov is not None:
+            ov.set_on_exit_requested(self.request_exit)
+        if guard is not None:
+            guard.set_on_exit(self.request_exit)
+
+    def request_exit(self, reason: str = "user_exit_mcp") -> None:
+        with self._lock:
+            cb = self._on_exit_cb
+        if cb is not None:
+            cb(reason)
+
+    def _on_guard_release(self, reason: str) -> None:
+        with self._lock:
+            ov = self._overlay
+            cbs = list(self._release_cbs.values())
+        if ov is not None:
+            try:
+                ov.set_takeover_glow(False)
+            except Exception:
+                pass
+        for fn in cbs:
+            try:
+                fn(reason)
+            except TypeError:
+                try:
+                    fn()
+                except Exception:
+                    pass
+            except Exception:
+                pass
+
+    def acquire_for_session(
+        self,
+        session_id: str,
+        *,
+        initial_xy: tuple[float, float] = (0.0, 0.0),
+        glide_ms: int | None = None,
+        show_cursor: bool = False,
+        takeover_glow: bool = False,
+        on_release=None,
+        on_exit=None,
+        overlay_cls=None,
+        guard_cls=None,
+    ) -> tuple[DesktopCursorOverlay | None, TakeoverGuard | None]:
+        """Attach session_id to the shared singleton overlay/guard (creating only if needed)."""
+        ov_factory = overlay_cls or DesktopCursorOverlay
+        gd_factory = guard_cls or TakeoverGuard
+        need_glow = resolve_desktop_takeover_glow_enabled(takeover_glow)
+        with self._lock:
+            if on_exit is not None:
+                self._on_exit_cb = on_exit
+            if on_release is not None:
+                self._release_cbs[session_id] = on_release
+            self._sessions.add(session_id)
+            if self._overlay is None or getattr(self._overlay, "_closed", False):
+                self._overlay = ov_factory(
+                    initial_xy=initial_xy,
+                    glide_ms=glide_ms,
+                    takeover_glow=need_glow,
+                    on_exit_requested=self.request_exit,
+                )
+            else:
+                if glide_ms is not None and hasattr(self._overlay, "glide_ms"):
+                    self._overlay.glide_ms = resolve_desktop_glide_ms(glide_ms)
+                if hasattr(self._overlay, "set_on_exit_requested"):
+                    self._overlay.set_on_exit_requested(self.request_exit)
+            if need_glow:
+                if self._guard is None:
+                    self._guard = gd_factory(
+                        on_release=self._on_guard_release,
+                        on_exit=self.request_exit,
+                    )
+            if resolve_hide_os_cursor_enabled():
+                self._os_cursor_hidden = True
+            ov = self._overlay
+            guard = self._guard
+        if need_glow:
+            if ov is not None and hasattr(ov, "set_takeover_glow"):
+                ov.set_takeover_glow(True)
+            if guard is not None:
+                guard.arm()
+        return ov, guard
+
+    def release_for_session(self, session_id: str) -> None:
+        """Detach session_id and close the shared overlay/guard once no sessions remain."""
+        with self._lock:
+            self._sessions.discard(session_id)
+            self._release_cbs.pop(session_id, None)
+            if self._sessions:
+                return
+            ov = self._overlay
+            self._overlay = None
+            guard = self._guard
+            self._guard = None
+            was_hidden = self._os_cursor_hidden
+            self._os_cursor_hidden = False
+        self._teardown(ov, guard, restore_cursors=(was_hidden or resolve_hide_os_cursor_enabled()))
+
+    def close_all(self) -> None:
+        """Force-close any shared overlay/guard and restore OS system cursors if altered."""
+        with self._lock:
+            self._sessions.clear()
+            self._release_cbs.clear()
+            ov = self._overlay
+            self._overlay = None
+            guard = self._guard
+            self._guard = None
+            was_hidden = self._os_cursor_hidden
+            self._os_cursor_hidden = False
+        self._teardown(ov, guard, restore_cursors=(was_hidden or resolve_hide_os_cursor_enabled()))
+
+    @staticmethod
+    def _teardown(ov, guard, *, restore_cursors: bool) -> None:
+        if guard is not None:
+            try:
+                guard.disarm()
+            except Exception:
+                pass
+        if ov is not None:
+            try:
+                if hasattr(ov, "set_takeover_glow"):
+                    ov.set_takeover_glow(False)
+            except Exception:
+                pass
+            try:
+                ov.close()
+            except Exception:
+                pass
+        if restore_cursors:
+            platform_win32.restore_system_cursors()
+
+
+_OVERLAY_MANAGER = OverlayManager()
+
+
+def get_overlay_manager() -> OverlayManager:
+    """Return the process-wide singleton OverlayManager."""
+    return _OVERLAY_MANAGER
+
+
+def close_overlay_manager() -> None:
+    """Shut down the singleton OverlayManager cleanly and restore OS cursors if hidden."""
+    _OVERLAY_MANAGER.close_all()
+
+
+atexit.register(close_overlay_manager)

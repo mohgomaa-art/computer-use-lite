@@ -65,9 +65,10 @@ class Resolver:
         self.records = []
         self.revision = 0
         self._next_id = 1
+        self._id_by_key = {}
 
     def merge(self, elements, viewport, revision):
-        """Filter offscreen/disabled/occluded, dedupe overlapping, assign eN ids."""
+        """Filter offscreen/disabled/occluded, dedupe overlapping, assign monotonic stable eN ids."""
         kept = [el for el in elements if _keepable(el, viewport)]
         kept.sort(key=lambda e: -(e["box"][2] * e["box"][3]))
         deduped = []
@@ -85,10 +86,20 @@ class Resolver:
                 deduped[deduped.index(clash)] = dict(el)
 
         deduped.sort(key=lambda e: (e.get("role") not in INTERACTIVE, e["box"][1], e["box"][0]))
-        for i, el in enumerate(deduped, 1):
-            el["id"] = f"e{i}"
+        next_id_by_key = {}
+        used_ids = set()
+        for el in deduped:
+            key = _stable_ref_key(el)
+            eid = self._id_by_key.get(key) if key is not None else None
+            if eid is None or eid in used_ids:
+                eid = f"e{self._next_id}"
+                self._next_id += 1
+            el["id"] = eid
             el["revision"] = revision
-        self._next_id = len(deduped) + 1
+            used_ids.add(eid)
+            if key is not None:
+                next_id_by_key[key] = eid
+        self._id_by_key = next_id_by_key
         self.records = deduped
         self.revision = revision
         return deduped
@@ -109,6 +120,9 @@ class Resolver:
             el["id"] = f"e{self._next_id}"
             self._next_id += 1
             el["revision"] = revision
+            key = _stable_ref_key(el)
+            if key is not None:
+                self._id_by_key[key] = el["id"]
             self.records.append(el)
             added.append(el)
         self.revision = revision
@@ -120,6 +134,7 @@ class Resolver:
         by_key = {_ref_key(e): e for e in valid}
         surviving = []
         known_keys = set()
+        next_id_by_key = {}
         for r in self.records:
             k = _ref_key(r)
             cur = by_key.get(k)
@@ -130,6 +145,9 @@ class Resolver:
             updated["revision"] = revision
             surviving.append(updated)
             known_keys.add(k)
+            skey = _stable_ref_key(updated)
+            if skey is not None:
+                next_id_by_key[skey] = updated["id"]
 
         added = []
         for e in valid:
@@ -139,10 +157,14 @@ class Resolver:
             e["id"] = f"e{self._next_id}"
             self._next_id += 1
             e["revision"] = revision
+            skey = _stable_ref_key(e)
+            if skey is not None:
+                next_id_by_key[skey] = e["id"]
             surviving.append(e)
             added.append(e)
             known_keys.add(k)
 
+        self._id_by_key = next_id_by_key
         self.records = surviving
         self.revision = revision
         return added
@@ -167,4 +189,15 @@ class Resolver:
 
 def _ref_key(el):
     ref = el.get("ref") or {}
-    return (ref.get("kind"), tuple(ref.get("runtime_id") or [ref.get("backend_node_id")]))
+    runtime_id = ref.get("runtime_id")
+    if runtime_id:
+        return (ref.get("kind"), tuple(runtime_id))
+    frame_scope = ref.get("frame_scope") or ref.get("frame_id") or ""
+    return (ref.get("kind"), frame_scope, ref.get("backend_node_id"))
+
+
+def _stable_ref_key(el):
+    ref = el.get("ref") or {}
+    if ref.get("runtime_id") or ref.get("backend_node_id") is not None:
+        return _ref_key(el)
+    return None

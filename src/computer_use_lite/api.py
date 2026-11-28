@@ -139,17 +139,34 @@ class Api:
         info = {k: v for k, v in rec.items() if k not in ("ref", "_element")}
         is_secret = bool(rec.get("is_password") or state.is_sensitive_name(rec.get("name")))
         if hasattr(self.session, "inspect_metadata"):
-            extra = self.session.inspect_metadata(rec) or {}
-            if is_secret and "value" in extra:
-                extra["value"] = "[REDACTED]"
-            if is_secret and "valuenow" in extra:
-                extra["valuenow"] = "[REDACTED]"
+            extra = dict(self.session.inspect_metadata(rec) or {})
             info.update(extra)
         if hasattr(self.session, "read_value") and rec.get("role") in ("textbox", "searchbox"):
             if is_secret:
                 info["value"] = "[REDACTED]"
             elif "value" not in info:
                 info["value"] = self.session.read_value(rec)
+
+        sensitive_fields = ("value", "valuenow", "placeholder", "default_value", "text")
+        for sf in sensitive_fields:
+            if is_secret and sf in info and info[sf] is not None:
+                info[sf] = "[REDACTED]"
+            elif isinstance(info.get(sf), str):
+                info[sf] = state.sanitize_ui_text(info[sf], max_len=400)
+        if isinstance(info.get("name"), str):
+            info["name"] = state.sanitize_ui_text(info["name"], max_len=120)
+        if isinstance(info.get("options"), list):
+            clean_opts = []
+            for opt in info["options"]:
+                if isinstance(opt, dict):
+                    item = dict(opt)
+                    for ok in ("label", "text", "value"):
+                        if isinstance(item.get(ok), str):
+                            item[ok] = state.sanitize_ui_text(item[ok], max_len=160)
+                    clean_opts.append(item)
+                else:
+                    clean_opts.append(opt)
+            info["options"] = clean_opts
         return info
 
     # -- 3. execute -------------------------------------------------------------

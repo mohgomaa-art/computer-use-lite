@@ -92,6 +92,7 @@ _INTERNAL_INIT_PREFIX = "__cul_sup_init_"
 _INITIAL_BACKOFF_S = 0.5
 _MAX_BACKOFF_S = 30.0
 _STABLE_UPTIME_RESET_S = 10.0
+CUL_EXIT_CODE_USER = 42
 
 CUL_RELOAD_TOOL_DEF: dict[str, Any] = {
     "name": "cul_reload",
@@ -294,6 +295,7 @@ class McpSupervisor:
         self._next_retry_at = 0.0
         self._down_reason = ""
         self._rolled_back = False
+        self._halted_by_user = False
 
         self._lkg_tmp: tempfile.TemporaryDirectory[str] | None = None
         self._lkg_root: Path | None = None
@@ -465,9 +467,35 @@ class McpSupervisor:
         for req_id, _ in victims:
             self._send_client_error(req_id, -32603, message)
 
+    def _restore_os_cursors(self) -> None:
+        try:
+            from . import platform_win32
+
+            platform_win32.restore_system_cursors()
+        except Exception:
+            pass
+
     def _on_child_stdout_eof(self, child: _ManagedChild) -> None:
         with self._state_lock:
             was_draining = child.draining
+        self._restore_os_cursors()
+        exit_code = child.proc.poll()
+        if exit_code == CUL_EXIT_CODE_USER:
+            self._fail_pending_for_child(child, "User exited MCP control via Exit MCP / double Esc.")
+            if child.stderr_thread is not None and threading.current_thread() is not child.stderr_thread:
+                child.stderr_thread.join(timeout=0.2)
+            with self._state_lock:
+                waiter = self._internal_init_waiter
+                if waiter is not None and waiter[0] == f"{_INTERNAL_INIT_PREFIX}{child.generation}":
+                    waiter[1].set()
+                if self._active_child is child:
+                    self._active_child = None
+                self._halted_by_user = True
+                self._down_reason = "User exited MCP control (Exit MCP / double Esc)."
+                self._next_retry_at = 0.0
+            _log(f"Child gen={child.generation} exited cleanly by user request (code={CUL_EXIT_CODE_USER}).")
+            self._shutdown_child(child)
+            return
         self._fail_pending_for_child(
             child,
             "server reloaded, retry" if was_draining else "server crashed, retry",
@@ -553,6 +581,7 @@ class McpSupervisor:
                 # Ensure any stray descendant spawned before exit is terminated without leaving orphans
                 _terminate_job(child.job_handle)
                 child.job_handle = None
+                self._restore_os_cursors()
 
     def _snapshot_lkg(self) -> None:
         pkg_name = self.child_module.split(".", 1)[0]
@@ -766,16 +795,17 @@ class McpSupervisor:
             if self._stop_event.is_set():
                 return
             with self._state_lock:
+                halted = self._halted_by_user
                 child = self._active_child
                 next_retry = self._next_retry_at
                 fails = self._consecutive_failures
                 can_rb = self.rollback_after > 0 and fails >= self.rollback_after and self._lkg_root is not None
-            if child is not None or time.monotonic() < next_retry:
+            if halted or child is not None or time.monotonic() < next_retry:
                 continue
 
             with self._swap_lock:
                 with self._state_lock:
-                    if self._active_child is not None or self._stop_event.is_set():
+                    if self._halted_by_user or self._active_child is not None or self._stop_event.is_set():
                         continue
                     use_lkg = (
                         self.rollback_after > 0
@@ -846,6 +876,8 @@ class McpSupervisor:
             if isinstance(params, dict) and params.get("name") == "cul_reload":
                 args = params.get("arguments")
                 reason = str(args.get("reason", "")) if isinstance(args, dict) else ""
+                with self._state_lock:
+                    self._halted_by_user = False
                 self._perform_reload(reason=reason, req_id=req_id)
                 return
 
@@ -867,9 +899,18 @@ class McpSupervisor:
                     self._snapshot_lkg()
 
             with self._state_lock:
+                halted = self._halted_by_user
                 child = self._active_child
                 down_reason = self._down_reason
                 next_retry = self._next_retry_at
+            if halted:
+                if is_request:
+                    self._send_client_error(
+                        req_id,
+                        -32603,
+                        "MCP session halted by user (Exit MCP / double Esc). Call cul_reload to start a new session.",
+                    )
+                return
             if child is None or child.proc.poll() is not None:
                 if is_request:
                     rem = max(0.0, next_retry - time.monotonic())
@@ -939,6 +980,7 @@ class McpSupervisor:
     def shutdown(self) -> None:
         self._stop_event.set()
         self._monitor_wakeup.set()
+        self._restore_os_cursors()
         with self._swap_lock:
             with self._state_lock:
                 child = self._active_child
@@ -946,6 +988,7 @@ class McpSupervisor:
             if child is not None:
                 self._fail_pending_for_child(child, "supervisor shutting down")
                 self._shutdown_child(child)
+            self._restore_os_cursors()
             for tmp_attr in ("_lkg_tmp", "_pycache_tmp"):
                 tmp_obj = getattr(self, tmp_attr, None)
                 if tmp_obj is not None:

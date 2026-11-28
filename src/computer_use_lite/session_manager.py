@@ -108,6 +108,11 @@ def validate_navigation_url(url: str) -> str:
     scheme = (parsed.scheme or "").lower()
     if scheme == "file":
         if os.environ.get("CUL_MCP_ALLOW_FILE_URLS") == "1":
+            file_host = unquote((parsed.hostname or "").strip()).lower()
+            if file_host not in ("", "localhost"):
+                raise PermissionError(
+                    f"Blocked remote file/UNC host {file_host!r} (SMB credential leak risk)."
+                )
             return cleaned
         raise PermissionError(
             "Blocked URL scheme 'file': only http:// and https:// URLs are permitted "
@@ -338,8 +343,45 @@ class SessionManager:
         self._sessions: dict[str, _SessionWorker] = {}
         self._counter = 0
         self._shutting_down = False
+        self._user_exit_requested = False
+        self._user_exit_reason = ""
+        self._exit_handler = None
         self._cursor_coordinator = CursorCoordinator(enabled=True, tolerance=5)
+        try:
+            from .overlay_manager import get_overlay_manager
+
+            get_overlay_manager().set_on_exit(self.request_user_exit)
+        except Exception:
+            pass
         atexit.register(self.close_all_sync)
+
+    def set_exit_handler(self, handler) -> None:
+        """Register callback invoked as handler(exit_code, reason) when user triggers Exit-MCP."""
+        self._exit_handler = handler
+
+    def request_user_exit(self, reason: str = "user_exit_mcp") -> None:
+        """Close all sessions, restore OS cursors, and halt MCP cleanly on Exit-MCP trigger."""
+        from . import platform_win32
+        from .takeover_guard import CUL_EXIT_CODE_USER
+
+        with self._lock:
+            if self._user_exit_requested:
+                return
+            self._user_exit_requested = True
+            self._user_exit_reason = str(reason or "user_exit_mcp")
+            handler = self._exit_handler
+        try:
+            self.close_all_sync()
+        finally:
+            try:
+                from .overlay_manager import close_overlay_manager
+
+                close_overlay_manager()
+            except Exception:
+                pass
+            platform_win32.restore_system_cursors()
+        if handler is not None:
+            handler(CUL_EXIT_CODE_USER, self._user_exit_reason)
 
     def _reap_expired_idle(self) -> int:
         """Evict and close expired idle sessions before hitting session limits."""
@@ -683,6 +725,12 @@ class SessionManager:
             except Exception:
                 pass
         self._cursor_coordinator.reset()
+        try:
+            from .overlay_manager import close_overlay_manager
+
+            close_overlay_manager()
+        except Exception:
+            pass
 
     async def close_all(self) -> None:
         await asyncio.to_thread(self.close_all_sync)

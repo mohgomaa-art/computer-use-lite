@@ -131,6 +131,7 @@ from .takeover_guard import (
     CursorCoordinator,
     TakeoverGuard,
     _CoordinatedKillSwitch,
+    resolve_hide_os_cursor_enabled,
     takeover_action_scope,
 )
 
@@ -209,6 +210,8 @@ class DesktopSession:
             raise self._err
 
         if resolve_desktop_overlay_enabled(show_cursor) or self.takeover_glow:
+            from .overlay_manager import get_overlay_manager
+
             bring_window_to_front(self.hwnd, activate=False)
             try:
                 bx, by, bw, bh = self.bounds()
@@ -217,18 +220,21 @@ class DesktopSession:
                 ix, iy = 0.0, 0.0
             self._last_cursor_xy = (float(ix), float(iy))
             try:
-                self._overlay = DesktopCursorOverlay(
+                want_cursor = resolve_desktop_overlay_enabled(show_cursor)
+                ov, guard = get_overlay_manager().acquire_for_session(
+                    self._session_id,
                     initial_xy=(ix, iy),
                     glide_ms=cursor_glide_ms,
+                    show_cursor=want_cursor,
                     takeover_glow=self.takeover_glow,
+                    on_release=self._on_takeover_release,
                 )
-                self.show_cursor = resolve_desktop_overlay_enabled(show_cursor)
-                if self.takeover_glow:
-                    self._overlay.set_takeover_glow(True)
-                    self._takeover_guard = TakeoverGuard(on_release=lambda _r: self._on_takeover_release())
-                    self._takeover_guard.arm()
+                self._overlay = ov
+                self._takeover_guard = guard
+                self.show_cursor = want_cursor
             except Exception:
                 self._overlay = None
+                self._takeover_guard = None
                 self.show_cursor = False
 
     def _on_takeover_release(self):
@@ -506,7 +512,7 @@ class DesktopSession:
 
         return self._call(run)
 
-    def _overlay_move(self, x, y, cursor_id, box=None, wait=True):
+    def _overlay_move(self, x, y, cursor_id, box=None, wait=False):
         self._last_cursor_xy = (float(x), float(y))
         ov = getattr(self, "_overlay", None)
         if ov is not None:
@@ -547,7 +553,7 @@ class DesktopSession:
             box = el.get("box") or [0, 0, 0, 0]
             cx, cy = int(box[0] + box[2] / 2), int(box[1] + box[3] / 2)
             cid = cursor_for_action(action, role=el.get("role"), enabled=(el.get("enabled") is not False))
-            self._overlay_move(cx, cy, cid, box=box, wait=(action in ("hover", "click", "invoke", "type")))
+            self._overlay_move(cx, cy, cid, box=box, wait=False)
             if action in ("click", "invoke", "type", "focus"):
                 self._overlay_click(cx, cy, cid)
 
@@ -641,8 +647,8 @@ class DesktopSession:
         }
 
     def drag(self, el, to_x=None, to_y=None, to_el=None, steps=12):
-        """Smoothly drag a desktop element to (to_x, to_y) or to_el center via SendInput."""
-        with takeover_action_scope(getattr(self, "_takeover_guard", None)):
+        """Smoothly drag a desktop element inside window bounds with guaranteed LEFTUP release."""
+        with takeover_action_scope(getattr(self, "_takeover_guard", None)), self._cursor_scope("drag"):
             if sys.platform != "win32" or _u32 is None:
                 raise RuntimeError("Windows desktop drag requires win32.")
             sx = int(el["box"][0] + el["box"][2] / 2)
@@ -654,28 +660,28 @@ class DesktopSession:
                 dx, dy = int(round(float(to_x))), int(round(float(to_y)))
             else:
                 raise ValueError("Specify target_element_id or both to_x and to_y for drag.")
-            move_mouse(sx, sy, hwnd=self.hwnd, kill_switch=getattr(self, "_kill", None))
-            nx0, ny0 = _abs_coords(sx, sy)
-            base = MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK
-            _send_mouse(nx0, ny0, MOUSEEVENTF_LEFTDOWN | base)
+            win_bounds = self.bounds()
+            sx, sy = _validate_window_point(win_bounds, sx, sy, label="Drag start")
+            dx, dy = _validate_window_point(win_bounds, dx, dy, label="Drag end")
             n = max(4, min(int(steps), 40))
-            for i in range(1, n + 1):
-                ix = int(round(sx + (dx - sx) * (i / n)))
-                iy = int(round(sy + (dy - sy) * (i / n)))
-                nxi, nyi = _abs_coords(ix, iy)
-                _send_mouse(nxi, nyi, MOUSEEVENTF_MOVE | base)
-                time.sleep(0.01)
-            nx1, ny1 = _abs_coords(dx, dy)
-            _send_mouse(nx1, ny1, MOUSEEVENTF_LEFTUP | base)
-            if getattr(self, "_kill", None) is not None:
-                self._kill.moved((dx, dy))
-            return {"x": sx, "y": sy, "to_x": dx, "to_y": dy, "steps": n}
+            res = drag_at(
+                sx,
+                sy,
+                dx,
+                dy,
+                hwnd=self.hwnd,
+                kill_switch=getattr(self, "_kill", None),
+                button="left",
+                steps=n,
+                duration_ms=n * 10,
+            )
+            return {"x": sx, "y": sy, "to_x": dx, "to_y": dy, "steps": res["steps"]}
 
     def hover(self, el):
         with takeover_action_scope(getattr(self, "_takeover_guard", None)):
             x, y, w, h = el["box"]
             cx, cy = int(x + w / 2), int(y + h / 2)
-            self._overlay_move(cx, cy, cursor_for_action("hover", role=el.get("role")), box=el["box"], wait=True)
+            self._overlay_move(cx, cy, cursor_for_action("hover", role=el.get("role")), box=el["box"], wait=False)
             move_mouse(cx, cy, hwnd=self.hwnd, kill_switch=getattr(self, "_kill", None))
             return {"x": cx, "y": cy}
 
@@ -808,7 +814,7 @@ class DesktopSession:
                 cx, cy = int(bx + bw / 2), int(by + bh / 2)
             else:
                 cx, cy = _validate_window_point((bx, by, bw, bh), x, y, label="Scroll coordinate")
-            self._overlay_move(cx, cy, cursor_for_action("scroll", dx=dx, dy=dy), wait=True)
+            self._overlay_move(cx, cy, cursor_for_action("scroll", dx=dx, dy=dy), wait=False)
             res = wheel_scroll(cx, cy, dx=dx, dy=dy, hwnd=self.hwnd, kill_switch=getattr(self, "_kill", None))
             return {**res, "x": cx, "y": cy, "verification_scope": "unverified_sendinput"}
 
@@ -838,7 +844,7 @@ class DesktopSession:
             bounds = self.bounds()
             ix, iy = _validate_window_point(bounds, x, y)
             cid = cursor_for_action("click_at", is_blind_coord=True)
-            self._overlay_move(ix, iy, cid, wait=True)
+            self._overlay_move(ix, iy, cid, wait=False)
             self._overlay_click(ix, iy, cid, clicks=clicks)
             mech = click_at(ix, iy, hwnd=self.hwnd, kill_switch=getattr(self, "_kill", None),
                             button=button, clicks=clicks)
@@ -853,7 +859,7 @@ class DesktopSession:
             sx, sy = _validate_window_point(bounds, x1, y1, label="Drag start")
             dx, dy = _validate_window_point(bounds, x2, y2, label="Drag end")
             cid = cursor_for_action("click_at", is_blind_coord=True)
-            self._overlay_move(sx, sy, cid, wait=True)
+            self._overlay_move(sx, sy, cid, wait=False)
             res = drag_at(
                 sx, sy, dx, dy,
                 hwnd=self.hwnd,
@@ -906,21 +912,24 @@ class DesktopSession:
             }
 
     def close(self):
-        if getattr(self, "_takeover_guard", None) is not None:
-            try:
-                self._takeover_guard.disarm()
-            except Exception:
-                pass
-            self._takeover_guard = None
-        if getattr(self, "_overlay", None) is not None:
-            try:
-                self._overlay.set_takeover_glow(False)
-            except Exception:
-                pass
-            try:
-                self._overlay.close()
-            finally:
-                self._overlay = None
+        self._takeover_guard = None
+        ov = getattr(self, "_overlay", None)
+        self._overlay = None
+        try:
+            from .overlay_manager import get_overlay_manager
+
+            sid = getattr(self, "_session_id", f"hwnd:{self.hwnd}")
+            get_overlay_manager().release_for_session(sid)
+        except Exception:
+            if ov is not None:
+                try:
+                    ov.close()
+                except Exception:
+                    pass
+        if resolve_hide_os_cursor_enabled():
+            from . import platform_win32
+
+            platform_win32.restore_system_cursors()
         with self._cv:
             self._stop = True
             self._dead = True
