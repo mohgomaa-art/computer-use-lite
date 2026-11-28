@@ -24,7 +24,7 @@ import sys
 import threading
 import time
 
-from . import safety_policy, snapshot, state
+from . import safe_replay, safety_policy, snapshot, state
 from .api import Api
 from .browser_cdp import BrowserSession
 from .network_policy import _NAT64_NETWORKS, _is_disallowed_ip, validate_navigation_url
@@ -63,6 +63,8 @@ class SessionManager:
         max_sessions: int = MAX_SESSIONS,
         idle_ttl_s: float | None = None,
         secret_store: SecretStore | None = None,
+        replay_store: safe_replay.ReplayStore | None = None,
+        enable_replay: bool | None = None,
     ):
         self._max_sessions = max_sessions
         if idle_ttl_s is None:
@@ -73,6 +75,9 @@ class SessionManager:
                 idle_ttl_s = 1800.0
         self._idle_ttl_s = float(idle_ttl_s)
         self._secret_store = secret_store or SecretStore()
+        self._replay_store = replay_store
+        self._replay_enabled = safe_replay.is_replay_enabled() if enable_replay is None else bool(enable_replay)
+        self._replay_traces: dict[str, list[dict]] = {}
         self._lock = threading.Lock()
         self._sessions: dict[str, _SessionWorker] = {}
         self._counter = 0
@@ -562,9 +567,140 @@ class SessionManager:
 
         return await self._run_post_open(worker, post_open, timeout=45.0)
 
+    def _get_replay_store(self) -> safe_replay.ReplayStore:
+        if self._replay_store is not None:
+            return self._replay_store
+        return safe_replay.ReplayStore()
+
+    def _record_replay_trace_step(self, session_id: str, step: dict) -> None:
+        if not self._replay_enabled:
+            return
+        try:
+            clean = safe_replay.sanitize_step(step)
+        except Exception:
+            return
+        with self._lock:
+            self._replay_traces.setdefault(session_id, []).append(clean)
+
+    def list_replay_memories(self, origin: str | None = None) -> list[dict]:
+        """List stored replay workflow metadata without exposing plaintext secrets."""
+        return self._get_replay_store().list_entries(origin=origin)
+
+    def delete_replay_memory(self, entry_id: str) -> bool:
+        """Delete one stored replay workflow entry by ID."""
+        return self._get_replay_store().delete_entry(entry_id)
+
+    def clear_replay_memories(self, origin: str | None = None) -> int:
+        """Clear stored replay workflow entries, optionally scoped to one origin."""
+        return self._get_replay_store().clear(origin=origin)
+
+    async def save_session_replay_workflow(
+        self,
+        *,
+        session_id: str | None = None,
+        workflow_key: str = "",
+        task_id: str = "",
+        source_run: str = "",
+        intent: str | None = None,
+    ) -> dict:
+        """Persist sanitized semantic steps captured during this opted-in session to ReplayStore."""
+        if not self._replay_enabled:
+            raise PermissionError(
+                "Replay is opt-in (default OFF). Set CUL_ENABLE_REPLAY=1 to enable safe_replay."
+            )
+        worker = self._resolve_worker(session_id, tool_name="replay_memory")
+        with self._lock:
+            steps = list(self._replay_traces.get(worker.session_id) or [])
+        if not steps:
+            raise ValueError("No recordable semantic steps captured in the active session yet.")
+
+        def op(sess, _api: Api) -> dict:
+            cur_origin = safe_replay.current_session_origin(sess)
+            entry = self._get_replay_store().record_workflow(
+                origin=cur_origin,
+                workflow_key=workflow_key,
+                steps=steps,
+                task_id=task_id or workflow_key,
+                source_run=source_run or f"session:{worker.session_id}",
+            )
+            return {
+                "ok": True,
+                "action": "save",
+                "session_id": worker.session_id,
+                "entry_id": entry["entry_id"],
+                "workflow_key": entry["workflow_key"],
+                "origin": entry["origin"],
+                "step_count": len(entry["steps"]),
+                "provenance": entry["provenance"],
+            }
+
+        return await self._call_worker_with_recovery(worker, op, timeout=20.0)
+
+    async def replay_workflow(
+        self,
+        session_id: str | None = None,
+        workflow_key: str = "",
+        *,
+        confirm_step_index: int | None = None,
+        confirm: bool = False,
+        intent: str | None = None,
+        allow_replay: bool = False,
+    ) -> dict:
+        """Replay a stored semantic workflow through SafetyPolicy, audit chain, and live drift checks."""
+        if not (allow_replay or self._replay_enabled):
+            raise PermissionError(
+                "Replay is opt-in (default OFF). Set CUL_ENABLE_REPLAY=1 to enable safe_replay."
+            )
+        worker = self._resolve_worker(session_id, tool_name="replay_memory")
+
+        def op(sess, api: Api) -> dict:
+            cur_origin = safe_replay.current_session_origin(sess)
+            entry = self._get_replay_store().find_workflow(cur_origin, workflow_key)
+            if entry is None:
+                api.task_state.append_event(
+                    {
+                        "action": "replay_fallback",
+                        "reason": "no_matching_origin_workflow",
+                        "workflow_key": workflow_key,
+                        "origin": cur_origin,
+                        "revision": api.resolver.revision,
+                    }
+                )
+                return self._finalize_action(
+                    worker,
+                    sess,
+                    api,
+                    {
+                        "ok": False,
+                        "replayed": True,
+                        "fallback_to_live": True,
+                        "origin_mismatch": True,
+                        "completed": 0,
+                        "total": 0,
+                        "error_type": "ReplayNotFound",
+                        "error": f"No replay workflow {workflow_key!r} recorded for origin {cur_origin!r}.",
+                        "revision": api.resolver.revision,
+                    },
+                    auto_discover=True,
+                )
+            res = safe_replay.replay_workflow_sync(
+                sess=sess,
+                api=api,
+                entry=entry,
+                discover_fn=lambda: self._discover_inside_worker(api, worker=worker),
+                secret_store=self._secret_store,
+                confirm_step_index=confirm_step_index,
+                confirm=confirm,
+                intent=intent,
+            )
+            return self._finalize_action(worker, sess, api, res, auto_discover=False)
+
+        return await self._call_worker_with_recovery(worker, op, timeout=60.0)
+
     async def close_session(self, session_id: str) -> dict:
         with self._lock:
             worker = self._sessions.pop(session_id, None)
+            self._replay_traces.pop(session_id, None)
         if worker is None:
             raise SessionNotFoundError(f"Unknown session_id {session_id!r}")
         self._audit_event(
@@ -588,6 +724,7 @@ class SessionManager:
             self._shutting_down = True
             workers = list(self._sessions.values())
             self._sessions.clear()
+            self._replay_traces.clear()
         for worker in workers:
             try:
                 worker.close(timeout=5.0)
@@ -750,6 +887,12 @@ class SessionManager:
                     "to_x": to_x,
                     "to_y": to_y,
                 }
+            rec_snap: dict = {}
+            if self._replay_enabled and action in ("click", "type", "focus"):
+                try:
+                    rec_snap = dict(api.resolver.get(element_id))
+                except Exception:
+                    rec_snap = {}
             res = api.execute_action(
                 element_id,
                 action,
@@ -760,6 +903,28 @@ class SessionManager:
                 confirm=confirm,
                 is_secret=is_secret,
             )
+            if rec_snap and action in ("click", "type", "focus"):
+                self._record_replay_trace_step(
+                    worker.session_id,
+                    {
+                        "action": action,
+                        "target": {
+                            "role": rec_snap.get("role") or "",
+                            "name": rec_snap.get("name") or "",
+                            "frame_scope": rec_snap.get("frame_scope") or "",
+                        },
+                        "value": None if (is_secret or secret_ref) else eff_value,
+                        "secret_ref": secret_ref,
+                        "is_secret": bool(
+                            is_secret
+                            or rec_snap.get("is_password")
+                            or state.is_sensitive_name(rec_snap.get("name"))
+                        ),
+                        "clear": bool(clear),
+                        "confirm": bool(confirm),
+                        "intent": intent,
+                    },
+                )
             return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
         return await self._call_worker_with_recovery(worker, op, timeout=30.0)
@@ -810,6 +975,7 @@ class SessionManager:
             cur_rev = api.resolver.revision if revision is None else int(revision)
             stopped_early = False
             stopped_reason = None
+            replay_cap = self._replay_enabled
             for idx, step in enumerate(resolved_steps):
                 act_name = step["action"]
                 step_intent = step.get("intent") if step.get("intent") is not None else intent
@@ -824,6 +990,12 @@ class SessionManager:
                                 "to_x": step.get("to_x"),
                                 "to_y": step.get("to_y"),
                             }
+                        rec_snap: dict = {}
+                        if replay_cap and act_name in ("click", "type", "focus"):
+                            try:
+                                rec_snap = dict(api.resolver.get(step["element_id"]))
+                            except Exception:
+                                rec_snap = {}
                         step_res = api.execute_action(
                             step["element_id"],
                             act_name,
@@ -834,6 +1006,31 @@ class SessionManager:
                             confirm=step_confirm,
                             is_secret=bool(step.get("_is_secret", False)),
                         )
+                        if replay_cap and rec_snap and act_name in ("click", "type", "focus"):
+                            sref = step.get("secret_ref")
+                            is_sec = bool(
+                                step.get("_is_secret")
+                                or sref
+                                or rec_snap.get("is_password")
+                                or state.is_sensitive_name(rec_snap.get("name"))
+                            )
+                            self._record_replay_trace_step(
+                                worker.session_id,
+                                {
+                                    "action": act_name,
+                                    "target": {
+                                        "role": rec_snap.get("role") or "",
+                                        "name": rec_snap.get("name") or "",
+                                        "frame_scope": rec_snap.get("frame_scope") or "",
+                                    },
+                                    "value": None if is_sec else eff_val,
+                                    "secret_ref": sref,
+                                    "is_secret": is_sec,
+                                    "clear": bool(step.get("clear", True)),
+                                    "confirm": step_confirm,
+                                    "intent": step_intent,
+                                },
+                            )
                         cur_rev = step_res["revision"]
                     elif act_name == "press_key":
                         policy = safety_policy.enforce_action_policy(
@@ -853,6 +1050,17 @@ class SessionManager:
                             tier=policy["tier"],
                         )
                         step_res = {"ok": True, "action": act_name, **info, "revision": cur_rev}
+                        if replay_cap:
+                            self._record_replay_trace_step(
+                                worker.session_id,
+                                {
+                                    "action": "press_key",
+                                    "key": step.get("key"),
+                                    "keys": step.get("keys"),
+                                    "confirm": step_confirm,
+                                    "intent": step_intent,
+                                },
+                            )
                     else:
                         ms = max(0, min(int(step.get("ms", 0)), 10000))
                         time.sleep(ms / 1000.0)
@@ -1026,6 +1234,10 @@ class SessionManager:
         def op(sess, api: Api) -> dict:
             info = sess.scroll(dx=int(dx), dy=int(dy), x=x, y=y)
             new_rev = api.invalidate_revision("scroll", detail=f"{dx},{dy}", intent=intent)
+            self._record_replay_trace_step(
+                worker.session_id,
+                {"action": "scroll", "dx": int(dx), "dy": int(dy), "intent": intent},
+            )
             res = {"ok": True, **info, "revision": new_rev}
             return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 
@@ -1062,6 +1274,10 @@ class SessionManager:
                 new_rev = api.invalidate_revision(
                     "press_key", detail=info.get("key"), intent=intent, tier=policy["tier"]
                 )
+            self._record_replay_trace_step(
+                worker.session_id,
+                {"action": "press_key", "key": key, "keys": keys, "confirm": bool(confirm), "intent": intent},
+            )
             res = {"ok": True, **info, "revision": new_rev}
             return self._finalize_action(worker, sess, api, res, auto_discover=auto_discover)
 

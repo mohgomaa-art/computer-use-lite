@@ -27,7 +27,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.stdio import stdio_server
 from mcp.types import CallToolResult, ToolAnnotations
 
-from . import safety_policy
+from . import safe_replay, safety_policy
 from .mcp_responses import (
     _StrictArgModelBase,
     _StrictFuncMetadata,
@@ -808,6 +808,67 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                     session_id=session_id,
                     target_element_id=target_element_id,
                     review_token=review_token,
+                    confirm=confirm,
+                    intent=intent,
+                ),
+                discovery_meta={"session_id": session_id} if session_id else None,
+                action_mode=True,
+            )
+
+    if safe_replay.is_replay_enabled():
+        @server.tool(
+            name="replay_memory",
+            description=(
+                "Inspect, save, delete, or replay origin-scoped semantic workflow memories through SafetyPolicy "
+                "(opt-in via CUL_ENABLE_REPLAY=1; never bypasses confirm=True or logs plaintext secrets)."
+            ),
+            annotations=ToolAnnotations(
+                title="Safe Replay Memory",
+                readOnlyHint=False,
+                destructiveHint=False,
+                idempotentHint=False,
+                openWorldHint=True,
+            ),
+        )
+        async def replay_memory_tool(
+            action: Literal["list", "delete", "clear", "replay", "save"] = "list",
+            workflow_key: str | None = None,
+            entry_id: str | None = None,
+            origin: str | None = None,
+            session_id: str | None = None,
+            confirm_step_index: int | None = None,
+            confirm: bool = False,
+            intent: str | None = None,
+        ) -> CallToolResult:
+            if action == "list":
+                entries = mgr.list_replay_memories(origin=origin)
+                return _ok_text({"ok": True, "action": "list", "count": len(entries), "entries": entries})
+            if action == "delete":
+                if not entry_id:
+                    return _error_result(ValueError("entry_id is required when action='delete'."))
+                deleted = mgr.delete_replay_memory(entry_id)
+                return _ok_text({"ok": bool(deleted), "action": "delete", "entry_id": entry_id})
+            if action == "clear":
+                cleared = mgr.clear_replay_memories(origin=origin)
+                return _ok_text({"ok": True, "action": "clear", "cleared": cleared, "origin": origin})
+            if action == "save":
+                if not workflow_key:
+                    return _error_result(ValueError("workflow_key is required when action='save'."))
+                return await _dispatch_tool(
+                    mgr.save_session_replay_workflow(
+                        session_id=session_id,
+                        workflow_key=workflow_key,
+                        intent=intent,
+                    ),
+                    action_mode=False,
+                )
+            if not workflow_key:
+                return _error_result(ValueError("workflow_key is required when action='replay'."))
+            return await _dispatch_tool(
+                mgr.replay_workflow(
+                    session_id=session_id,
+                    workflow_key=workflow_key,
+                    confirm_step_index=confirm_step_index,
                     confirm=confirm,
                     intent=intent,
                 ),
