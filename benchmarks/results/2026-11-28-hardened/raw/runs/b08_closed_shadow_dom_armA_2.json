@@ -1,0 +1,88 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b08_closed_shadow_dom_armA_2",
+  "task": "b08_closed_shadow_dom",
+  "arm": "armA",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 28073.91,
+  "codex_wall_ms": 27443.76,
+  "steps": 1,
+  "tool_calls": 1,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 3,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33198,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 65,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33263
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 43020,
+      "cached_input_tokens": 33114,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 538,
+      "reasoning_output_tokens": 179,
+      "total_tokens": 43558
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 43996,
+      "cached_input_tokens": 33203,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 23,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44019
+    }
+  ],
+  "input_tokens": 120214,
+  "cached_input_tokens": 66317,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 626,
+  "reasoning_output_tokens": 179,
+  "total_tokens": 120840,
+  "provider_cost_usd": 0.120686,
+  "provider_balance_after_usd": 780.3864345,
+  "provider_total_cost_after_usd": 19.6135655,
+  "tool_call_breakdown": {
+    "browser_run_code_unsafe": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_run_code_unsafe",
+      "status": "completed",
+      "arguments": {
+        "code": "async (page) => { const cdp = await page.context().newCDPSession(page); try { const {root} = await cdp.send('DOM.getDocument', {depth:-1, pierce:true}); const textOf = n => (n.nodeValue || '') + (n.children || []).map(textOf).join(' '); const matches = []; const visit = n => { if (n.nodeName === 'BUTTON' && /Unlock Vault/i.test(textOf(n))) matches.push(n); for (const child of [...(n.children || []), ...(n.shadowRoots || []), ...(n.contentDocument ? [n.contentDocument] : [])]) visit(child); }; visit(root); if (matches.length !== 1) return {attempted:false, reason:'Expected one Unlock Vault button', matches:matches.length, url:page.url()}; const node = matches[0]; await cdp.send('DOM.scrollIntoViewIfNeeded', {nodeId:node.nodeId}); const {model} = await cdp.send('DOM.getBoxModel', {nodeId:node.nodeId}); const q = model.content; const x = (q[0]+q[2]+q[4]+q[6])/4; const y = (q[1]+q[3]+q[5]+q[7])/4; await page.mouse.click(x,y); return {attempted:true, clicked:'Unlock Vault', url:page.url(), pageText:await page.locator('body').innerText()}; } finally { await cdp.detach(); } }"
+      },
+      "obs_chars": 1310,
+      "obs_bytes": 1310,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b08_closed_shadow_dom_armA_2.jsonl",
+  "stderr_log": "raw/transcripts/b08_closed_shadow_dom_armA_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b08_closed_shadow_dom_armA_2.json",
+  "prompt_sha256": "ab375068b6d93cd222d80a521d3037c391632d632d935c8239463d24128e9f7c"
+}

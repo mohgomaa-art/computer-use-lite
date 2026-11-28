@@ -1,0 +1,138 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b12_opaque_canvas_click_armD_2",
+  "task": "b12_opaque_canvas_click",
+  "arm": "armD",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 39447.72,
+  "codex_wall_ms": 38764.21,
+  "steps": 3,
+  "tool_calls": 3,
+  "shell_commands": 0,
+  "cul_tool_calls": 3,
+  "api_turns": 5,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18956,
+      "cached_input_tokens": 4224,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 116,
+      "reasoning_output_tokens": 42,
+      "total_tokens": 19072
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 30344,
+      "cached_input_tokens": 18816,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 44,
+      "reasoning_output_tokens": 16,
+      "total_tokens": 30388
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 30517,
+      "cached_input_tokens": 25505,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 74,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30591
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 31079,
+      "cached_input_tokens": 30336,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 178,
+      "reasoning_output_tokens": 64,
+      "total_tokens": 31257
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 31352,
+      "cached_input_tokens": 25752,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 32,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 31384
+    }
+  ],
+  "input_tokens": 142248,
+  "cached_input_tokens": 104633,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 444,
+  "reasoning_output_tokens": 122,
+  "total_tokens": 142692,
+  "provider_cost_usd": 0.090133,
+  "provider_balance_after_usd": 771.1901736,
+  "provider_total_cost_after_usd": 28.8098264,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "click_at": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 239,
+      "obs_bytes": 239,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "mode": "full",
+        "include_blind_images": true
+      },
+      "obs_chars": 247,
+      "obs_bytes": 247,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 7920,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "click_at",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "x": 199,
+        "y": 271,
+        "button": "left",
+        "intent": "Click the green START button in the opaque canvas"
+      },
+      "obs_chars": 247,
+      "obs_bytes": 247,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b12_opaque_canvas_click_armD_2.jsonl",
+  "stderr_log": "raw/transcripts/b12_opaque_canvas_click_armD_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b12_opaque_canvas_click_armD_2.json",
+  "prompt_sha256": "3b65eb99022dc5ef8cc3fb50c9d35109f8a6b9b2ddd8c9951e23a5a83686e2be"
+}

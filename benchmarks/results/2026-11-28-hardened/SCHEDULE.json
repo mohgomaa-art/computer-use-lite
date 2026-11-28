@@ -1,0 +1,932 @@
+{
+  "seed": 2040777688,
+  "total_runs": 180,
+  "tasks": [
+    "b01_order_form",
+    "b02_password_redaction",
+    "b03_scrolled_target",
+    "b04_dynamic_drawer",
+    "b05_modal_occlusion",
+    "b06_custom_div_switch",
+    "b07_open_shadow_dom",
+    "b08_closed_shadow_dom",
+    "b09_cross_origin_oopif",
+    "b10_hover_reveal_menu",
+    "b11_dense_90_grid_filter",
+    "b12_opaque_canvas_click"
+  ],
+  "arms": [
+    "armA",
+    "armB",
+    "armC",
+    "armD",
+    "armE"
+  ],
+  "reps": [
+    1,
+    2,
+    3
+  ],
+  "schedule": [
+    {
+      "task": "b01_order_form",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armC",
+      "run": 2
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armC",
+      "run": 2
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armC",
+      "run": 2
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armC",
+      "run": 2
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armC",
+      "run": 2
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armC",
+      "run": 2
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armC",
+      "run": 2
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b01_order_form",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armC",
+      "run": 2
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b02_password_redaction",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armD",
+      "run": 3
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armC",
+      "run": 2
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armA",
+      "run": 1
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armB",
+      "run": 3
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b12_opaque_canvas_click",
+      "arm": "armB",
+      "run": 2
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armD",
+      "run": 2
+    },
+    {
+      "task": "b09_cross_origin_oopif",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b11_dense_90_grid_filter",
+      "arm": "armE",
+      "run": 2
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armE",
+      "run": 1
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armA",
+      "run": 3
+    },
+    {
+      "task": "b04_dynamic_drawer",
+      "arm": "armC",
+      "run": 2
+    },
+    {
+      "task": "b03_scrolled_target",
+      "arm": "armB",
+      "run": 1
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b10_hover_reveal_menu",
+      "arm": "armC",
+      "run": 2
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armC",
+      "run": 3
+    },
+    {
+      "task": "b05_modal_occlusion",
+      "arm": "armD",
+      "run": 1
+    },
+    {
+      "task": "b07_open_shadow_dom",
+      "arm": "armC",
+      "run": 1
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armA",
+      "run": 2
+    },
+    {
+      "task": "b06_custom_div_switch",
+      "arm": "armE",
+      "run": 3
+    },
+    {
+      "task": "b08_closed_shadow_dom",
+      "arm": "armC",
+      "run": 2
+    }
+  ]
+}

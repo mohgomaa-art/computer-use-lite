@@ -1,0 +1,38 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "date": "2026-11-28",
+  "host_os": "Windows 11",
+  "python_version": "3.12.10",
+  "node_version": "v24.21.0",
+  "playwright_python_version": "1.64.0",
+  "codex_cli_version": "0.166.0",
+  "requested_model": "gpt-6.1-sol",
+  "model_provider": "OpenAI (custom Responses API base_url)",
+  "model_reasoning_effort": "high",
+  "playwright_mcp_package": "@playwright/mcp@0.0.86",
+  "commits": {
+    "target_hardened": "1f3976f73080e566ead1c0501129b258f62d18d6",
+    "old_benchmark_armB": "fdc92d9ae6af00ebc38d3574501331bcfe90c2b6",
+    "baseline_v0_1_0a0": "0d19a9e12527ed12f5020709ea660c169b23e76d",
+    "main_v0_1_0a2": "de27b49cae143c99028ff014aa5a0a2a7eb96a95",
+    "fixed_v0_2_0a0": "9bc5e9791a51e9ed09d0a1539477cef09c3252ad"
+  },
+  "seed": 2040777688,
+  "max_steps": 30,
+  "timeout_s": 180,
+  "spend_cap_usd": 35.0,
+  "viewport": [1280, 720],
+  "headless": true,
+  "pilot_tasks": ["b01_order_form", "b04_dynamic_drawer"],
+  "pilot_reps": 1,
+  "scored_reps_per_task": 3,
+  "arms": ["armA", "armB", "armC", "armD", "armE"],
+  "prompt_template": "Complete this browser task. Use only the MCP server registered for this arm. Do not use shell or any other tools.\nThe task page is already open in the harness browser context.\nTask URL: {{TASK_URL}}\nGoal: {{GOAL}}\nStop after attempting the task.",
+  "paths": {
+    "target_repo": "<repo>",
+    "old_worktree": "<old_worktree>",
+    "temp_cwd_root": "<temp>/cul_codex_mcp_benchmark/2026-11-28-hardened",
+    "temp_profile_root": "<temp>/cul_codex_mcp_profiles/2026-11-28-hardened",
+    "codex_home_root": "<localappdata>/CodexBenchmark/2026-11-28-hardened"
+  }
+}

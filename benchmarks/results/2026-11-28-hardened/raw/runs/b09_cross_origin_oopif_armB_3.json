@@ -1,0 +1,135 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b09_cross_origin_oopif_armB_3",
+  "task": "b09_cross_origin_oopif",
+  "arm": "armB",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 29540.41,
+  "codex_wall_ms": 28869.99,
+  "steps": 3,
+  "tool_calls": 3,
+  "shell_commands": 0,
+  "cul_tool_calls": 3,
+  "api_turns": 5,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18795,
+      "cached_input_tokens": 15872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 71,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18866
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 29164,
+      "cached_input_tokens": 18688,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29186
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 29300,
+      "cached_input_tokens": 29056,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 61,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 29361
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 30598,
+      "cached_input_tokens": 26298,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 40,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30638
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 30757,
+      "cached_input_tokens": 4096,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 18,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 30775
+    }
+  ],
+  "input_tokens": 138614,
+  "cached_input_tokens": 94010,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 212,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 138826,
+  "provider_cost_usd": 0.100729,
+  "provider_balance_after_usd": 770.7541449,
+  "provider_total_cost_after_usd": 29.2458551,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 226,
+      "obs_bytes": 226,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1"
+      },
+      "obs_chars": 260,
+      "obs_bytes": 260,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 16292,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "action": "click",
+        "revision": 2
+      },
+      "obs_chars": 210,
+      "obs_bytes": 210,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b09_cross_origin_oopif_armB_3.jsonl",
+  "stderr_log": "raw/transcripts/b09_cross_origin_oopif_armB_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b09_cross_origin_oopif_armB_3.json",
+  "prompt_sha256": "9d9af59beade57a5edfff665a2520d1f9b7512e22b71e4c7cd03fe67fd49a157"
+}

@@ -1,0 +1,182 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b04_dynamic_drawer_armB_1",
+  "task": "b04_dynamic_drawer",
+  "arm": "armB",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 46242.72,
+  "codex_wall_ms": 45542.79,
+  "steps": 5,
+  "tool_calls": 5,
+  "shell_commands": 0,
+  "cul_tool_calls": 5,
+  "api_turns": 7,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33198,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 65,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33263
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 43281,
+      "cached_input_tokens": 33114,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 43303
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 43417,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 60,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 43477
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 44712,
+      "cached_input_tokens": 43333,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 41,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44753
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 44893,
+      "cached_input_tokens": 44444,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 58,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44951
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 46204,
+      "cached_input_tokens": 44809,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 41,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 46245
+    },
+    {
+      "turn_index": 7,
+      "input_tokens": 46359,
+      "cached_input_tokens": 45936,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 17,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 46376
+    }
+  ],
+  "input_tokens": 302064,
+  "cached_input_tokens": 211636,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 304,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 302368,
+  "provider_cost_usd": 0.20506,
+  "provider_balance_after_usd": 788.6141784,
+  "provider_total_cost_after_usd": 11.3858216,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 2,
+    "act": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 2,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 225,
+      "obs_bytes": 225,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1"
+      },
+      "obs_chars": 252,
+      "obs_bytes": 252,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 10212,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "revision": 2,
+        "action": "click"
+      },
+      "obs_chars": 284,
+      "obs_bytes": 284,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1"
+      },
+      "obs_chars": 293,
+      "obs_bytes": 293,
+      "obs_images": 1,
+      "obs_image_b64_bytes": 16080,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "revision": 4,
+        "action": "click"
+      },
+      "obs_chars": 225,
+      "obs_bytes": 225,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b04_dynamic_drawer_armB_1.jsonl",
+  "stderr_log": "raw/transcripts/b04_dynamic_drawer_armB_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b04_dynamic_drawer_armB_1.json",
+  "prompt_sha256": "7d376f891248e924675a275b3ae7ec4daf8f375d6f802185eb8e7cab078798e3"
+}

@@ -13,56 +13,62 @@
 // rewrite provenance or copyright notices when reproducing or adapting code.
 // (This notice states provenance obligations, not a technical access barrier.)
 import * as React from "react";
-import { benchmarkData, getArm } from "../data";
-import { PALETTE } from "../styles";
+import { HARDENED_ARM_IDS, HARDENED_ARM_META, fmtPct, hardenedSummary } from "../data";
 import { HorizontalComparisonChart } from "../components/SvgPrimitives";
 
 export const Fig03TokenEstimates: React.FC = () => {
-  const b = benchmarkData.browser_benchmark;
-  const armA = getArm("playwright_mcp");
-  const armB = getArm("cul_browser_mcp");
-  const [wins, losses] = b.paired_comparisons.tokens_lower_cul_wins_losses_ties;
+  const paired = hardenedSummary.paired_comparisons;
+
+  const detailMap: Record<(typeof HARDENED_ARM_IDS)[number], string> = {
+    armA: `$${hardenedSummary.arms.armA.metrics.provider_cost_usd.total.toFixed(2)} total · ${hardenedSummary.arms.armA.metrics.api_turns.total} API turns`,
+    armB: `old fdc92d9 re-run · $${hardenedSummary.arms.armB.metrics.provider_cost_usd.total.toFixed(2)} total`,
+    armC: `${fmtPct(paired.armA_vs_armC.metrics.total_tokens.aggregate_median_pct_diff)} vs A [CI sep] · ${fmtPct(paired.armB_vs_armC.metrics.total_tokens.aggregate_median_pct_diff)} vs B (non-sep)`,
+    armD: `${fmtPct(paired.armA_vs_armD.metrics.total_tokens.aggregate_median_pct_diff)} vs A [CI sep] · ${fmtPct(paired.armB_vs_armD.metrics.total_tokens.aggregate_median_pct_diff)} vs B [CI sep]`,
+    armE: `${fmtPct(paired.armA_vs_armE.metrics.total_tokens.aggregate_median_pct_diff)} vs A (non-sep) · ${fmtPct(paired.armB_vs_armE.metrics.total_tokens.aggregate_median_pct_diff)} vs B [CI sep]`,
+  };
+
+  const rows = HARDENED_ARM_IDS.map((armId) => {
+    const t = hardenedSummary.arms[armId].metrics.total_tokens;
+    const meta = HARDENED_ARM_META[armId];
+    return {
+      label: meta.label,
+      sublabel: meta.sublabel,
+      value: t.median,
+      formattedValue: t.median.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+      detailLine: detailMap[armId],
+      accent: meta.accent,
+    };
+  });
+
+  const cVsA = paired.armA_vs_armC.metrics.total_tokens;
+  const eVsB = paired.armB_vs_armE.metrics.total_tokens;
 
   return (
     <HorizontalComparisonChart
       figureNumber="FIG-03"
-      title="Median Total Conversation Tokens (Measured Harness)"
-      subtitle="Input + output tokens reported in Codex CLI session telemetry (lower consumes fewer tokens)"
-      units="tokens (k)"
-      sampleSize={`n=${b.total_runs} runs (${armA.n} per arm)`}
-      axisMax={250000}
+      title="Median Total Conversation Tokens Across 5 Arms (N = 180)"
+      subtitle="Exact Codex rollout input + output tokens per run; lower consumes less context"
+      units="tokens"
+      sampleSize={`n=${hardenedSummary.scored_runs_count} runs (36 per arm)`}
+      axisMax={260000}
       ticks={[0, 50000, 100000, 150000, 200000, 250000]}
       formatTick={(v) => `${Math.round(v / 1000)}k`}
-      directionCue={`Lower is cheaper  |  CUL median was +${b.deltas.median_tokens_pct_diff.toFixed(0)}% higher (+${b.deltas.median_tokens_abs_diff.toLocaleString("en-US")})`}
+      directionCue={`armC +${cVsA.aggregate_median_pct_diff.toFixed(2)}% vs armA (${cVsA.target_lower_count}W/${cVsA.target_higher_count}L)  |  armE ${eVsB.aggregate_median_pct_diff.toFixed(2)}% vs armB (${eVsB.target_lower_count}W/${eVsB.target_higher_count}L)`}
       calloutBadge={{
         tone: "warn",
-        text: `Token Regression Notice: CUL had higher tokens in ${losses}/36 pairs (wins: ${wins}). Reported totals include system/history turns, not billed dollars.`,
+        text: "Regressions first: armC (+47.80%, CI [+33.1k, +79.5k]) > armA. Vs old armB: armE act_batch (-32.72%, CI sep) & armD diff (-23.83%, CI sep) save tokens; armC (-17.72%) crosses zero.",
       }}
-      rows={[
-        {
-          label: armA.label,
-          sublabel: "@playwright/mcp@0.0.86",
-          value: armA.median_tokens,
-          formattedValue: armA.median_tokens.toLocaleString("en-US"),
-          detailLine: `p95: ${Math.round(armA.p95_tokens).toLocaleString("en-US")} (cached med ${Math.round(armA.median_cached_input_tokens / 1000)}k)`,
-          accent: "baseline",
-        },
-        {
-          label: armB.label,
-          sublabel: `commit ${b.cul_arm_commit}`,
-          value: armB.median_tokens,
-          formattedValue: armB.median_tokens.toLocaleString("en-US"),
-          detailLine: `+${b.deltas.median_tokens_pct_diff.toFixed(0)}% vs Playwright  |  p95: ${Math.round(armB.p95_tokens).toLocaleString("en-US")}`,
-          accent: "cul",
-        },
-      ]}
+      rows={rows}
       legend={[
-        { label: "Playwright MCP", color: PALETTE.baseline },
-        { label: "CUL Browser MCP (+40% median tokens)", color: PALETTE.cul },
+        { label: "Arm A Playwright", color: HARDENED_ARM_META.armA.color },
+        { label: "Arm B Old fdc92d9", color: HARDENED_ARM_META.armB.color },
+        { label: "Arm C Default (+47.80%)", color: HARDENED_ARM_META.armC.color },
+        { label: "Arm D Diff", color: HARDENED_ARM_META.armD.color },
+        { label: "Arm E Batch (-32.72% vs B)", color: HARDENED_ARM_META.armE.color },
       ]}
-      methodologyNote="Total tokens = CLI input + output across full multi-turn Codex loops (separate from FIG-05 single-step payload proxy)."
-      sourceRef="benchmark_data.json -> browser_benchmark.arms | runs/20261126_195128"
-      caveatText="No monetary billing rates were emitted by Codex CLI JSONL; higher CUL steps directly increased accumulated context tokens."
+      methodologyNote={`10,000-resample paired bootstrap CI (seed ${hardenedSummary.seed}). Provider Turn-1 <25k vs >=25k bimodal cache regime also shifted arm medians.`}
+      sourceRef="benchmarks/results/2026-11-28-hardened/analysis_summary.json | REPORT.md s3 & s5"
+      caveatText="armC required list_sessions() + discover() (+36 turns), SafetyPolicy confirmation (+9 on b01), and 200 API turns vs armA 159 (which used browser_run_code_unsafe 12x)."
     />
   );
 };

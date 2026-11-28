@@ -1,0 +1,164 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b03_scrolled_target_armD_1",
+  "task": "b03_scrolled_target",
+  "arm": "armD",
+  "run": 1,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 49924.73,
+  "codex_wall_ms": 49218.46,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18953,
+      "cached_input_tokens": 4224,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 94,
+      "reasoning_output_tokens": 29,
+      "total_tokens": 19047
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 27445,
+      "cached_input_tokens": 18816,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 46,
+      "reasoning_output_tokens": 18,
+      "total_tokens": 27491
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 27620,
+      "cached_input_tokens": 22989,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 40,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 27660
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 27775,
+      "cached_input_tokens": 23153,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 67,
+      "reasoning_output_tokens": 16,
+      "total_tokens": 27842
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 27947,
+      "cached_input_tokens": 27648,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 60,
+      "reasoning_output_tokens": 7,
+      "total_tokens": 28007
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 28242,
+      "cached_input_tokens": 27776,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 27,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 28269
+    }
+  ],
+  "input_tokens": 157982,
+  "cached_input_tokens": 124606,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 334,
+  "reasoning_output_tokens": 70,
+  "total_tokens": 158316,
+  "provider_cost_usd": 0.082553,
+  "provider_balance_after_usd": 771.8603898,
+  "provider_total_cost_after_usd": 28.1396102,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "scroll": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 2,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "mode": "full",
+        "include_static_text": true
+      },
+      "obs_chars": 210,
+      "obs_bytes": 210,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "scroll",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "dy": 643,
+        "auto_discover": true,
+        "intent": "Scroll down to locate Confirm Deployment"
+      },
+      "obs_chars": 146,
+      "obs_bytes": 146,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "revision": 4,
+        "action": "click",
+        "intent": "Click Confirm Deployment"
+      },
+      "obs_chars": 661,
+      "obs_bytes": 661,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b03_scrolled_target_armD_1.jsonl",
+  "stderr_log": "raw/transcripts/b03_scrolled_target_armD_1.jsonl.stderr.log",
+  "raw_json": "raw/runs/b03_scrolled_target_armD_1.json",
+  "prompt_sha256": "d1ab71eda3b6db6ba15304690af4a7ec879639ebdbcf789bfa5d0a1134f3dd37"
+}

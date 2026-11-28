@@ -1,57 +1,55 @@
 # Computer Use Lite — Benchmark Comparison (`v0.2.0a0`)
 
 > [!IMPORTANT]
-> **Comparison Boundary:** Section 1 preserves the historical paired **semantic-vs-semantic browser MCP study** (`@playwright/mcp@0.0.86` vs CUL Browser MCP at `fdc92d9`, NOT Native OpenAI Computer Use `@oai/sky`). Sections 5–6 add the frozen `post-fix-v1` evaluation comparing preserved baseline `v0.1.0a0` (`0d19a9e`) against repaired `v0.2.0a0` (`a33a8f2`). Every chart is rendered directly from [../research_archive/benchmark_publication/benchmark_data.json](../research_archive/benchmark_publication/benchmark_data.json).
+> **Comparison Boundary:** Sections 1–2 now present the frozen **`180`-run hardened semantic-vs-semantic browser MCP benchmark (`2026-11-28-hardened`)** ([`analysis_summary.json`](../benchmarks/results/2026-11-28-hardened/analysis_summary.json), [`REPORT.md`](../benchmarks/results/2026-11-28-hardened/REPORT.md)), comparing `@playwright/mcp@0.0.86`, same-session historical `fdc92d9`, and `1f3976f` (`default`, `mode="diff"`, `act_batch`) — NOT Native OpenAI Computer Use (`@oai/sky`). Sections 3–6 preserve `post-fix-v1` & historical desktop status rendered from [../research_archive/benchmark_publication/benchmark_data.json](../research_archive/benchmark_publication/benchmark_data.json).
 
 ---
 
-## 1. Browser Agent Benchmark (`72` Runs — Commit `fdc92d9`)
+## 1. Hardened Browser Agent Benchmark (`180` Runs — `2026-11-28-hardened`)
 
 ### FIG-01 — Browser Task Success Rate
 ![FIG-01 Browser Task Success Rate](assets/benchmarks/fig-01-browser-success.svg)
 
 - **TSX Source:** [`Fig01BrowserSuccess.tsx`](../research_visuals/benchmark_report/src/figures/Fig01BrowserSuccess.tsx) · **PNG Preview:** [`fig-01-browser-success.png`](assets/benchmarks/fig-01-browser-success.png) · **Methodology:** [BENCHMARK_METHODOLOGY.md](BENCHMARK_METHODOLOGY.md)
-- **Disclosed Confound:** Task `b11_dense_90_grid_filter` shared prompt text exposed CUL's parameter name (`filter_query`) to both arms, and Playwright MCP called `browser_run_code_unsafe` once on `b12_opaque_canvas_click` run 1.
+- All 5 arms achieved **`36/36` (`100.00%`, 95% Wilson CI `[90.36%, 100.00%]`)** on `gpt-6.1-sol` (`0` crashes, `0` retries). `armA` used `browser_run_code_unsafe` (`12` calls) and `browser_take_screenshot` (`5` calls); `9/9` `armC`–`armE` runs on `b01_order_form` hit `SafetyPolicy` unconfirmed `"Place Order"` interception and recovered cleanly in `+1` turn. Historical `2026-11-26` `gpt-6-luna` scored `31/36` (`armA`) vs `36/36` (`fdc92d9`).
 
 ### FIG-02 — Median End-to-End Task Wall Time
 ![FIG-02 Median End-to-End Task Wall Time](assets/benchmarks/fig-02-wall-time.svg)
 
 - **TSX Source:** [`Fig02WallTime.tsx`](../research_visuals/benchmark_report/src/figures/Fig02WallTime.tsx) · **PNG Preview:** [`fig-02-wall-time.png`](assets/benchmarks/fig-02-wall-time.png)
-- Lower wall time is faster. CUL's median end-to-end duration (`26.87s`, p95 `34.70s`) was `+1.5%` slower than Playwright MCP (`26.48s`, p95 `35.73s`).
+- Lower wall time is faster. **Regressions vs `armA`:** `armC` (`42,952.63 ms`, `+30.47%`), `armD` (`49,742.87 ms`, `+51.09%`), and `armE` (`44,834.12 ms`, `+36.18%`) all separated slower than `@playwright/mcp@0.0.86` (`32,922.08 ms`). Differences vs same-session old `fdc92d9` (`armB`, `46,032.97 ms`) did not separate on 95% paired CI.
 
 ### FIG-03 — Median Total Conversation Tokens
 ![FIG-03 Median Total Conversation Tokens](assets/benchmarks/fig-03-token-estimates.svg)
 
 - **TSX Source:** [`Fig03TokenEstimates.tsx`](../research_visuals/benchmark_report/src/figures/Fig03TokenEstimates.tsx) · **PNG Preview:** [`fig-03-token-estimates.png`](assets/benchmarks/fig-03-token-estimates.png)
-- Lower token total uses less context. CUL consumed `+40.0%` more median total conversation tokens (`176,506` vs `126,087`) due to revision-checked `discover` + `act` turns.
+- **Regressions first:** Default `armC` consumed **`+47.80%`** more aggregate median total tokens than `armA` (`192,133.5` vs `130,000.0`; paired CI `[+33,066.0, +79,523.5]` separates, `7W/29L`), driven by `list_sessions()` (`36/36`), `b01` safety retries (`9/9`), `armA`'s `browser_run_code_unsafe` shortcuts (`12`x), and a bimodal Turn-1 relay cache regime (`low <25k` vs `high >=25k`).
+- **Hardening savings vs same-session `armB` (`233,517.5` med):** **`armE`** (`157,116.5`, **`-32.72%`**, CI `[-90,632.0, -33,605.0]`) and **`armD`** (`177,873.5`, **`-23.83%`**, CI `[-69,431.0, -28,022.0]`) separated cleanly below `armB`, while `armC` (`-17.72%`, CI `[-71,332.0, +2,567.0]`) did not separate.
 
-### FIG-04 — Median Interaction Steps
-![FIG-04 Median Agent Interaction Steps](assets/benchmarks/fig-04-interaction-steps.svg)
+### FIG-04 — Median Agent Tool Steps & API Turns
+![FIG-04 Median Agent Tool Steps and API Turns](assets/benchmarks/fig-04-interaction-steps.svg)
 
 - **TSX Source:** [`Fig04InteractionSteps.tsx`](../research_visuals/benchmark_report/src/figures/Fig04InteractionSteps.tsx) · **PNG Preview:** [`fig-04-interaction-steps.png`](assets/benchmarks/fig-04-interaction-steps.png)
-- CUL executed `4.5` median steps (`152` total calls) vs Playwright MCP's `3.0` median steps (`116` total calls).
+- `armC` executed **`3.0` median steps / `5.0` API turns** (`128` steps / `200` turns) vs `armA` **`2.5` steps / `4.0` turns** (`90` / `159`), `armB` **`4.0` / `6.0`** (`159` / `226`), `armD` **`3.5` / `5.5`** (`138` / `210`, max `11`/`13` on `b03_3`), and `armE` **`3.0` / `5.0`** (`123` / `195` with `36` batched sub-actions across `12/36` runs).
 
-### Summary & Per-Task Breakdown
+### Summary Table (`N = 36` Scored Runs per Arm)
 
-| Metric | Playwright MCP | CUL Browser MCP (`fdc92d9`) | Paired Outcome / Notes |
-|---|---:|---:|---|
-| **Successful runs** | `31/36` (`86.11%`) | `36/36` (`100.0%`) | `+5` CUL paired wins (`5W / 0L / 31T`) |
-| **95% Wilson CI** | `71.34% – 93.92%` | `90.36% – 100.0%` | Confidence intervals overlap above `90%` |
-| **Median total tokens** | `126,087` | `176,506` | CUL `+40.0%` higher (`7W / 29L`) |
-| **Median steps** | `3.0` | `4.5` | CUL `+50.0%` more calls (`0W / 28L / 8T`) |
-| **Median wall time** | `26.48s` | `26.87s` | CUL `+1.5%` slower median (`15W / 21L`) |
-
-Notable task divergence: Playwright MCP failed `b08_closed_shadow_dom` (`0/3`) and partially failed `b12_opaque_canvas_click` (`1/3`, succeeding once via `browser_run_code_unsafe`), while CUL completed `3/3` on both using CDP closed-Shadow-DOM snapshot visibility and `blind_gap` canvas crops — at higher median step/token cost across the other `10` tasks.
+| Arm | Engine / Mode | Success (`95%` Wilson CI) | Median Total Tokens | Steps (`Turns`) | Median Wall (`ms`) | Cost Total (`Med`) |
+|---|---|---|---:|---:|---:|---:|
+| `armA` | `@playwright/mcp@0.0.86` (25 tools) | `36/36` (`100.00%`, `[90.36%, 100.00%]`) | `130,000.0` | `2.5` (`4.0`) | `32,922.08` | `$4.1783` (`$0.1148`) |
+| `armB` | CUL **old** `fdc92d9` (11 tools) | `36/36` (`100.00%`, `[90.36%, 100.00%]`) | `233,517.5` | `4.0` (`6.0`) | `46,032.97` | `$5.1552` (`$0.1288`) |
+| `armC` | CUL **`1f3976f`** default `full` (18 tools) | `36/36` (`100.00%`, `[90.36%, 100.00%]`) | `192,133.5` | `3.0` (`5.0`) | `42,952.63` | `$4.4924` (`$0.1241`) |
+| `armD` | CUL **`1f3976f`** `mode="diff"` default | `36/36` (`100.00%`, `[90.36%, 100.00%]`) | `177,873.5` | `3.5` (`5.5`) | `49,742.87` | `$4.6597` (`$0.1257`) |
+| `armE` | CUL **`1f3976f`** `act_batch` guidance | `36/36` (`100.00%`, `[90.36%, 100.00%]`) | `157,116.5` | `3.0` (`5.0`) | `44,834.12` | `$4.4605` (`$0.1263`) |
 
 ---
 
-## 2. Semantic Observation Size Proxy (`FIG-05`)
+## 2. Observation Images Sent & False DOM PNG Elimination (`FIG-05`)
 
-![FIG-05 Estimated Observation Size](assets/benchmarks/fig-05-observation-size.svg)
+![FIG-05 Observation Images Sent and False DOM PNG Elimination](assets/benchmarks/fig-05-observation-size.svg)
 
 - **TSX Source:** [`Fig05ObservationSize.tsx`](../research_visuals/benchmark_report/src/figures/Fig05ObservationSize.tsx) · **PNG Preview:** [`fig-05-observation-size.png`](assets/benchmarks/fig-05-observation-size.png)
-- **Label:** `Estimated Observation Size — Not Actual API Token Usage`.
-- `112` estimated tokens (`round(text_length / 4)`) vs `1,196` `28×28`-patch tokens (`1280×720`) reflects **single-step discovery payload proxies on synthetic fixtures**, not total billed provider tokens (see `FIG-03`, where total multi-turn Codex tokens were `+40%` higher for CUL, and [BENCHMARKS.md](BENCHMARKS.md), where uncapped File Explorer reached `1,611.0` estimated tokens).
+- Same-session old `fdc92d9` (`armB`) attached **`52` total images** (**`46` spurious `1280×720` DOM PNGs** on `b01`–`b11` + `6` on `b12`, `753,056` base64 bytes, `+23,181` max token jump). Hardened `1f3976f` (`armC`–`armE`) sent **`0` images across all `b01`–`b11` DOM runs** and imaged only canvas task `b12_opaque_canvas_click` (`4` in `armC`, `3` in `armD`, `5` in `armE`). Per-call observation medians remain separate from multi-turn provider BPE billing (where `armC` consumed `+47.80%` more tokens than `armA` due to API turn count).
 
 ---
 

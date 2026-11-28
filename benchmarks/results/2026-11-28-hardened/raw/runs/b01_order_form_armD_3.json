@@ -1,0 +1,255 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b01_order_form_armD_3",
+  "task": "b01_order_form",
+  "arm": "armD",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 90989.46,
+  "codex_wall_ms": 90340.5,
+  "steps": 6,
+  "tool_calls": 6,
+  "shell_commands": 0,
+  "cul_tool_calls": 6,
+  "api_turns": 8,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18795,
+      "cached_input_tokens": 14643,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 63,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18858
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 27256,
+      "cached_input_tokens": 3276,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 27278
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 23195,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 35,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 23230
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 23397,
+      "cached_input_tokens": 23058,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 165,
+      "reasoning_output_tokens": 63,
+      "total_tokens": 23562
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 23642,
+      "cached_input_tokens": 23186,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 119,
+      "reasoning_output_tokens": 48,
+      "total_tokens": 23761
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 23904,
+      "cached_input_tokens": 23442,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 182,
+      "reasoning_output_tokens": 84,
+      "total_tokens": 24086
+    },
+    {
+      "turn_index": 7,
+      "input_tokens": 24651,
+      "cached_input_tokens": 23698,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 106,
+      "reasoning_output_tokens": 46,
+      "total_tokens": 24757
+    },
+    {
+      "turn_index": 8,
+      "input_tokens": 24862,
+      "cached_input_tokens": 24466,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 140,
+      "reasoning_output_tokens": 121,
+      "total_tokens": 25002
+    }
+  ],
+  "input_tokens": 189702,
+  "cached_input_tokens": 135769,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 832,
+  "reasoning_output_tokens": 362,
+  "total_tokens": 190534,
+  "provider_cost_usd": 0.129763,
+  "provider_balance_after_usd": 777.2658184,
+  "provider_total_cost_after_usd": 22.7341816,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 2,
+    "act_batch": 2,
+    "act": 1
+  },
+  "batch_sub_actions": 8,
+  "discover_full_calls": 2,
+  "discover_diff_calls": 1,
+  "errors_by_type": {
+    "ValueError": 1,
+    "PermissionError": 1
+  },
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "mode": "full",
+        "include_static_text": true
+      },
+      "obs_chars": 315,
+      "obs_bytes": 315,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act_batch",
+      "status": "failed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 2,
+        "intent": "Enter the requested order details and submit the form",
+        "steps": [
+          {
+            "action": "click",
+            "element_id": "e1"
+          },
+          {
+            "action": "type",
+            "value": "Alice"
+          },
+          {
+            "action": "click",
+            "element_id": "e2"
+          },
+          {
+            "action": "type",
+            "value": "ORD-77"
+          },
+          {
+            "action": "click",
+            "element_id": "e3"
+          }
+        ]
+      },
+      "obs_chars": 110,
+      "obs_bytes": 110,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": "ValueError"
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "mode": "full"
+      },
+      "obs_chars": 235,
+      "obs_bytes": 235,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act_batch",
+      "status": "failed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 3,
+        "intent": "Enter the requested order details and submit the form",
+        "steps": [
+          {
+            "action": "type",
+            "element_id": "e1",
+            "value": "Alice",
+            "clear": true
+          },
+          {
+            "action": "type",
+            "element_id": "e2",
+            "value": "ORD-77",
+            "clear": true
+          },
+          {
+            "action": "click",
+            "element_id": "e3"
+          }
+        ]
+      },
+      "obs_chars": 1588,
+      "obs_bytes": 1588,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": "PermissionError"
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 5,
+        "element_id": "e3",
+        "action": "click",
+        "confirm": true,
+        "intent": "Submit the order requested by the user",
+        "auto_discover": true
+      },
+      "obs_chars": 143,
+      "obs_bytes": 143,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "diff",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b01_order_form_armD_3.jsonl",
+  "stderr_log": "raw/transcripts/b01_order_form_armD_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b01_order_form_armD_3.json",
+  "prompt_sha256": "8c124a225c25fcf6434588754f13f91e80c479e6131ae79a336ed0a2d6e2406c"
+}

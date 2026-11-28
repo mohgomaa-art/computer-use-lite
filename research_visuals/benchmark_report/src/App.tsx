@@ -59,7 +59,7 @@ export const App: React.FC = () => {
                 {`Computer Use Lite — Benchmark Publication (v${benchmarkData.release_version})`}
               </h1>
               <p style={{ margin: "4px 0 0", color: PALETTE.textSecondary, fontSize: 13.5, overflowWrap: "anywhere" }}>
-                Canonical SVG figures rendered directly from research_archive/benchmark_publication/benchmark_data.json
+                Canonical SVG figures rendered from benchmarks/results/2026-11-28-hardened/analysis_summary.json &amp; benchmark_data.json
               </p>
             </div>
           </div>

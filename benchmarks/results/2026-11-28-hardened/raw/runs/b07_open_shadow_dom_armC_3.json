@@ -1,0 +1,167 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b07_open_shadow_dom_armC_3",
+  "task": "b07_open_shadow_dom",
+  "arm": "armC",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 88986.05,
+  "codex_wall_ms": 88348.6,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18801,
+      "cached_input_tokens": 12697,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 63,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18864
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 27212,
+      "cached_input_tokens": 14950,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 27234
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 23151,
+      "cached_input_tokens": 23058,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 54,
+      "reasoning_output_tokens": 8,
+      "total_tokens": 23205
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 23350,
+      "cached_input_tokens": 23058,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 131,
+      "reasoning_output_tokens": 66,
+      "total_tokens": 23481
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 23752,
+      "cached_input_tokens": 23570,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 67,
+      "reasoning_output_tokens": 12,
+      "total_tokens": 23819
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 24004,
+      "cached_input_tokens": 23826,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 21,
+      "reasoning_output_tokens": 13,
+      "total_tokens": 24025
+    }
+  ],
+  "input_tokens": 140270,
+  "cached_input_tokens": 121159,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 358,
+  "reasoning_output_tokens": 99,
+  "total_tokens": 140628,
+  "provider_cost_usd": 0.053918,
+  "provider_balance_after_usd": 776.6669072,
+  "provider_total_cost_after_usd": 23.3330928,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "mode": "full",
+        "include_static_text": true,
+        "max_elements": 100
+      },
+      "obs_chars": 252,
+      "obs_bytes": 252,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "action": "type",
+        "value": "ops-win",
+        "clear": true,
+        "revision": 2,
+        "intent": "Enter ops-win in Workspace Tag"
+      },
+      "obs_chars": 651,
+      "obs_bytes": 651,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "action": "click",
+        "revision": 3,
+        "intent": "Click Sync Shadow Profile"
+      },
+      "obs_chars": 467,
+      "obs_bytes": 467,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b07_open_shadow_dom_armC_3.jsonl",
+  "stderr_log": "raw/transcripts/b07_open_shadow_dom_armC_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b07_open_shadow_dom_armC_3.json",
+  "prompt_sha256": "292767be78524c9139d96f8c388162acb523a607c30b0489a681fb91c79b7e29"
+}

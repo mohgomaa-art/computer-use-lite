@@ -5,58 +5,58 @@
   "figures": [
     {
       "id": "FIG-01",
-      "title": "Browser Task Success Rate",
+      "title": "Browser Task Success Rate (5 Arms)",
       "units": "%",
-      "sample_size": "n=72 runs (36 per arm)",
+      "sample_size": "n=180 runs (36 per arm A–E)",
       "source_tsx": "research_visuals/benchmark_report/src/figures/Fig01BrowserSuccess.tsx",
       "svg_path": "docs/assets/benchmarks/fig-01-browser-success.svg",
       "png_path": "docs/assets/benchmarks/fig-01-browser-success.png",
-      "data_source": "research_archive/benchmark_publication/benchmark_data.json#browser_benchmark",
-      "svg_sha256": "268785fb01aaf1d7b5b34d66a7859c53e24396a7e8a8855da990c9275cf23b38"
+      "data_source": "benchmarks/results/2026-11-28-hardened/analysis_summary.json#arms",
+      "svg_sha256": "6aefc5fd8ac22058474929602a6cd9960b8a1fdc9a1408a18f6cab407d1a36f6"
     },
     {
       "id": "FIG-02",
-      "title": "Median End-to-End Task Wall Time",
+      "title": "Median End-to-End Task Wall Time (5 Arms)",
       "units": "seconds",
-      "sample_size": "n=72 runs (36 per arm)",
+      "sample_size": "n=180 runs (36 per arm A–E)",
       "source_tsx": "research_visuals/benchmark_report/src/figures/Fig02WallTime.tsx",
       "svg_path": "docs/assets/benchmarks/fig-02-wall-time.svg",
       "png_path": "docs/assets/benchmarks/fig-02-wall-time.png",
-      "data_source": "research_archive/benchmark_publication/benchmark_data.json#browser_benchmark",
-      "svg_sha256": "50982293e5a08c4e7e3ffae9fa715a2b4047d4402d3c32fca0689405a4f118a3"
+      "data_source": "benchmarks/results/2026-11-28-hardened/analysis_summary.json#arms.*.metrics.wall_ms",
+      "svg_sha256": "4dbbb65c4d2075c75571f545c04cc63b9d75d271f6e42be07418d9ca316eb6ee"
     },
     {
       "id": "FIG-03",
-      "title": "Median Total Conversation Tokens (Measured Harness)",
+      "title": "Median Total Tokens (5 Arms, Measured Harness)",
       "units": "tokens",
-      "sample_size": "n=72 runs (36 per arm)",
+      "sample_size": "n=180 runs (36 per arm A–E)",
       "source_tsx": "research_visuals/benchmark_report/src/figures/Fig03TokenEstimates.tsx",
       "svg_path": "docs/assets/benchmarks/fig-03-token-estimates.svg",
       "png_path": "docs/assets/benchmarks/fig-03-token-estimates.png",
-      "data_source": "research_archive/benchmark_publication/benchmark_data.json#browser_benchmark",
-      "svg_sha256": "d5598b2adedaa26c5b77d445850a144f158ee7b985bbaf6a8e2182f6c0eb2599"
+      "data_source": "benchmarks/results/2026-11-28-hardened/analysis_summary.json#arms.*.metrics.total_tokens",
+      "svg_sha256": "b612976b6f75e18e70c61f530bc89378039750ee52dd79c1a233c7ffb1411c68"
     },
     {
       "id": "FIG-04",
-      "title": "Median Agent Interaction Steps per Run",
-      "units": "steps",
-      "sample_size": "n=72 runs (36 per arm)",
+      "title": "Median Agent Steps & API Turns (5 Arms)",
+      "units": "steps & turns",
+      "sample_size": "n=180 runs (36 per arm A–E)",
       "source_tsx": "research_visuals/benchmark_report/src/figures/Fig04InteractionSteps.tsx",
       "svg_path": "docs/assets/benchmarks/fig-04-interaction-steps.svg",
       "png_path": "docs/assets/benchmarks/fig-04-interaction-steps.png",
-      "data_source": "research_archive/benchmark_publication/benchmark_data.json#browser_benchmark",
-      "svg_sha256": "b93af0f5a2791ff4ae680c3763a0c7aa0fc7f314594c81dc67f65af5bd8c750b"
+      "data_source": "benchmarks/results/2026-11-28-hardened/analysis_summary.json#arms.*.metrics.steps",
+      "svg_sha256": "48465ba02e96f8c499a9ef813bd57df16468493af8eaed60c4448a41f71fa5af"
     },
     {
       "id": "FIG-05",
-      "title": "Estimated Observation Size — Not Actual API Token Usage",
-      "units": "estimated tokens",
-      "sample_size": "12 fixtures x 5 runs (60 obs)",
+      "title": "Observation Images Sent Across 180 Runs (False DOM PNGs -> 0)",
+      "units": "images",
+      "sample_size": "n=180 runs (36 per arm A–E)",
       "source_tsx": "research_visuals/benchmark_report/src/figures/Fig05ObservationSize.tsx",
       "svg_path": "docs/assets/benchmarks/fig-05-observation-size.svg",
       "png_path": "docs/assets/benchmarks/fig-05-observation-size.png",
-      "data_source": "research_archive/benchmark_publication/benchmark_data.json#observation_size_comparison",
-      "svg_sha256": "2ccacf4fad45d7c2cfd6a80eb4a72b5f5ac36a6a6d62e1d904fc3ba79f29a26e"
+      "data_source": "benchmarks/results/2026-11-28-hardened/analysis_summary.json#arms.*.token_decomposition.observation_sizes",
+      "svg_sha256": "c1355826d105b9a1ea8323f1abaa5ffb5bce84768388a4e33bafb31c86dbd97f"
     },
     {
       "id": "FIG-06",

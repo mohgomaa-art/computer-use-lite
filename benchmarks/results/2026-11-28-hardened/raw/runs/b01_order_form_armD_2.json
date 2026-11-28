@@ -1,0 +1,189 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b01_order_form_armD_2",
+  "task": "b01_order_form",
+  "arm": "armD",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 53933.16,
+  "codex_wall_ms": 53273.2,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 18795,
+      "cached_input_tokens": 3276,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 63,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 18858
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 27256,
+      "cached_input_tokens": 14950,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 27278
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 23195,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 35,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 23230
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 23397,
+      "cached_input_tokens": 23058,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 189,
+      "reasoning_output_tokens": 87,
+      "total_tokens": 23586
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 24439,
+      "cached_input_tokens": 23186,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 119,
+      "reasoning_output_tokens": 65,
+      "total_tokens": 24558
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 24794,
+      "cached_input_tokens": 24338,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 17,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 24811
+    }
+  ],
+  "input_tokens": 141876,
+  "cached_input_tokens": 88808,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 445,
+  "reasoning_output_tokens": 152,
+  "total_tokens": 142321,
+  "provider_cost_usd": 0.119467,
+  "provider_balance_after_usd": 782.7995747,
+  "provider_total_cost_after_usd": 17.2004253,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act_batch": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 5,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {
+    "PermissionError": 1
+  },
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "mode": "full",
+        "include_static_text": true
+      },
+      "obs_chars": 315,
+      "obs_bytes": 315,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act_batch",
+      "status": "failed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 2,
+        "steps": [
+          {
+            "action": "click",
+            "element_id": "e1"
+          },
+          {
+            "action": "type",
+            "element_id": "e1",
+            "value": "Alice"
+          },
+          {
+            "action": "click",
+            "element_id": "e2"
+          },
+          {
+            "action": "type",
+            "element_id": "e2",
+            "value": "ORD-77"
+          },
+          {
+            "action": "click",
+            "element_id": "e3"
+          }
+        ]
+      },
+      "obs_chars": 2542,
+      "obs_bytes": 2542,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": "PermissionError"
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "revision": 6,
+        "element_id": "e3",
+        "action": "click",
+        "confirm": true,
+        "intent": "Submit the order as requested"
+      },
+      "obs_chars": 605,
+      "obs_bytes": 605,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b01_order_form_armD_2.jsonl",
+  "stderr_log": "raw/transcripts/b01_order_form_armD_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b01_order_form_armD_2.json",
+  "prompt_sha256": "8c124a225c25fcf6434588754f13f91e80c479e6131ae79a336ed0a2d6e2406c"
+}

@@ -1,0 +1,112 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b04_dynamic_drawer_armA_3",
+  "task": "b04_dynamic_drawer",
+  "arm": "armA",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 26966.79,
+  "codex_wall_ms": 25558.58,
+  "steps": 2,
+  "tool_calls": 2,
+  "shell_commands": 0,
+  "cul_tool_calls": 0,
+  "api_turns": 4,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33199,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 65,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33264
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 45895,
+      "cached_input_tokens": 33115,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 39,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 45934
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 46054,
+      "cached_input_tokens": 36078,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 35,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 46089
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 46206,
+      "cached_input_tokens": 45970,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 15,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 46221
+    }
+  ],
+  "input_tokens": 171354,
+  "cached_input_tokens": 115163,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 154,
+  "reasoning_output_tokens": 0,
+  "total_tokens": 171508,
+  "provider_cost_usd": 0.125438,
+  "provider_balance_after_usd": 775.9987213,
+  "provider_total_cost_after_usd": 24.0012787,
+  "tool_call_breakdown": {
+    "browser_click": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 0,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "role=button[name=\"Toggle Menu\"]",
+        "element": "Toggle Menu"
+      },
+      "obs_chars": 226,
+      "obs_bytes": 226,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "browser_click",
+      "status": "completed",
+      "arguments": {
+        "target": "text=\"Export Audit\"",
+        "element": "Export Audit"
+      },
+      "obs_chars": 214,
+      "obs_bytes": 214,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b04_dynamic_drawer_armA_3.jsonl",
+  "stderr_log": "raw/transcripts/b04_dynamic_drawer_armA_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b04_dynamic_drawer_armA_3.json",
+  "prompt_sha256": "7d376f891248e924675a275b3ae7ec4daf8f375d6f802185eb8e7cab078798e3"
+}

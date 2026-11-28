@@ -1,0 +1,166 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b04_dynamic_drawer_armE_2",
+  "task": "b04_dynamic_drawer",
+  "arm": "armE",
+  "run": 2,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 64287.47,
+  "codex_wall_ms": 63587.54,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33198,
+      "cached_input_tokens": 16433,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 62,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33260
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 41665,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 41687
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 23195,
+      "cached_input_tokens": 11666,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 35,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 23230
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 23357,
+      "cached_input_tokens": 23058,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 81,
+      "reasoning_output_tokens": 27,
+      "total_tokens": 23438
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 23561,
+      "cached_input_tokens": 23186,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 66,
+      "reasoning_output_tokens": 12,
+      "total_tokens": 23627
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 23750,
+      "cached_input_tokens": 23442,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 42,
+      "reasoning_output_tokens": 23,
+      "total_tokens": 23792
+    }
+  ],
+  "input_tokens": 168726,
+  "cached_input_tokens": 97785,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 308,
+  "reasoning_output_tokens": 62,
+  "total_tokens": 169034,
+  "provider_cost_usd": 0.154741,
+  "provider_balance_after_usd": 785.9030317,
+  "provider_total_cost_after_usd": 14.0969683,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "act": 2
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 3,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 239,
+      "obs_bytes": 239,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "mode": "full",
+        "include_static_text": true
+      },
+      "obs_chars": 203,
+      "obs_bytes": 203,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "revision": 2,
+        "action": "click",
+        "auto_discover": true,
+        "intent": "Open Toggle Menu"
+      },
+      "obs_chars": 178,
+      "obs_bytes": 178,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "revision": 4,
+        "action": "click",
+        "auto_discover": true,
+        "intent": "Click Export Audit"
+      },
+      "obs_chars": 178,
+      "obs_bytes": 178,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b04_dynamic_drawer_armE_2.jsonl",
+  "stderr_log": "raw/transcripts/b04_dynamic_drawer_armE_2.jsonl.stderr.log",
+  "raw_json": "raw/runs/b04_dynamic_drawer_armE_2.json",
+  "prompt_sha256": "7d376f891248e924675a275b3ae7ec4daf8f375d6f802185eb8e7cab078798e3"
+}

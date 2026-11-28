@@ -1,0 +1,164 @@
+{
+  "benchmark_id": "2026-11-28-hardened",
+  "run_id": "b10_hover_reveal_menu_armE_3",
+  "task": "b10_hover_reveal_menu",
+  "arm": "armE",
+  "run": 3,
+  "attempt": 1,
+  "model": "gpt-6.1-sol",
+  "success": true,
+  "failure_category": null,
+  "failure_cause": null,
+  "wall_ms": 86190.19,
+  "codex_wall_ms": 85511.65,
+  "steps": 4,
+  "tool_calls": 4,
+  "shell_commands": 0,
+  "cul_tool_calls": 4,
+  "api_turns": 6,
+  "per_turn_usage": [
+    {
+      "turn_index": 1,
+      "input_tokens": 33207,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 67,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 33274
+    },
+    {
+      "turn_index": 2,
+      "input_tokens": 44553,
+      "cached_input_tokens": 16561,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 22,
+      "reasoning_output_tokens": 0,
+      "total_tokens": 44575
+    },
+    {
+      "turn_index": 3,
+      "input_tokens": 26083,
+      "cached_input_tokens": 14098,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 59,
+      "reasoning_output_tokens": 18,
+      "total_tokens": 26142
+    },
+    {
+      "turn_index": 4,
+      "input_tokens": 26269,
+      "cached_input_tokens": 26130,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 48,
+      "reasoning_output_tokens": 9,
+      "total_tokens": 26317
+    },
+    {
+      "turn_index": 5,
+      "input_tokens": 26446,
+      "cached_input_tokens": 26258,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 58,
+      "reasoning_output_tokens": 9,
+      "total_tokens": 26504
+    },
+    {
+      "turn_index": 6,
+      "input_tokens": 26736,
+      "cached_input_tokens": 26258,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 19,
+      "reasoning_output_tokens": 11,
+      "total_tokens": 26755
+    }
+  ],
+  "input_tokens": 183294,
+  "cached_input_tokens": 109305,
+  "cache_write_input_tokens": 0,
+  "output_tokens": 273,
+  "reasoning_output_tokens": 47,
+  "total_tokens": 183567,
+  "provider_cost_usd": 0.161639,
+  "provider_balance_after_usd": 773.7879002,
+  "provider_total_cost_after_usd": 26.2120998,
+  "tool_call_breakdown": {
+    "list_sessions": 1,
+    "discover": 1,
+    "hover": 1,
+    "act": 1
+  },
+  "batch_sub_actions": 0,
+  "discover_full_calls": 1,
+  "discover_diff_calls": 0,
+  "errors_by_type": {},
+  "tool_observations": [
+    {
+      "tool": "list_sessions",
+      "status": "completed",
+      "arguments": {},
+      "obs_chars": 240,
+      "obs_bytes": 240,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "discover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "mode": "full",
+        "include_static_text": true,
+        "max_elements": 100
+      },
+      "obs_chars": 210,
+      "obs_bytes": 210,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": "full",
+      "error_type": null
+    },
+    {
+      "tool": "hover",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e1",
+        "wait_ms": 300
+      },
+      "obs_chars": 201,
+      "obs_bytes": 201,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    },
+    {
+      "tool": "act",
+      "status": "completed",
+      "arguments": {
+        "session_id": "s1",
+        "element_id": "e2",
+        "action": "click",
+        "revision": 3,
+        "intent": "Click Download JSON"
+      },
+      "obs_chars": 612,
+      "obs_bytes": 612,
+      "obs_images": 0,
+      "obs_image_b64_bytes": 0,
+      "discover_mode": null,
+      "error_type": null
+    }
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "step_limit_hit": false,
+  "harness_error": null,
+  "guard_violation": null,
+  "transcript": "raw/transcripts/b10_hover_reveal_menu_armE_3.jsonl",
+  "stderr_log": "raw/transcripts/b10_hover_reveal_menu_armE_3.jsonl.stderr.log",
+  "raw_json": "raw/runs/b10_hover_reveal_menu_armE_3.json",
+  "prompt_sha256": "12a8ac151d6576fbf4d0971f023be5751c85f18457f6d58aae6df7fba8b0e71e"
+}
