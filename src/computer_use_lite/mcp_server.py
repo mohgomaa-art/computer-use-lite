@@ -31,6 +31,7 @@ from mcp.server.stdio import stdio_server
 from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
 from pydantic import ConfigDict, ValidationError, create_model
 
+from . import safety_policy
 from .resolver import StaleElementError
 from .session_manager import SessionLimitError, SessionManager, SessionNotFoundError
 from .state import sanitize_ui_text
@@ -275,6 +276,16 @@ def _enforce_strict_tool_schemas(server: FastMCP) -> None:
             wrap_output=old_meta.wrap_output,
         )
         tool.parameters = strict_model.model_json_schema(by_alias=True)
+
+
+def get_tool_schema_sha256(server: FastMCP) -> str:
+    """Compute canonical SHA-256 hex digest of registered MCP tool schemas."""
+    return safety_policy.compute_tool_schema_sha256(server._tool_manager.list_tools())
+
+
+def verify_server_tool_schema(server: FastMCP, *, expected: str | None = None) -> str:
+    """Verify server tool schemas against CUL_PINNED_SCHEMA_SHA256 (if configured)."""
+    return safety_policy.verify_tool_schema_sha256(server._tool_manager.list_tools(), expected=expected)
 
 
 def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, SessionManager]:
@@ -590,6 +601,9 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         to_x: float | None = None,
         to_y: float | None = None,
         auto_discover: bool = False,
+        intent: str | None = None,
+        confirm: bool = False,
+        secret_ref: str | None = None,
     ) -> CallToolResult:
         try:
             res = await mgr.act(
@@ -603,6 +617,9 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 to_x=to_x,
                 to_y=to_y,
                 auto_discover=auto_discover,
+                intent=intent,
+                confirm=confirm,
+                secret_ref=secret_ref,
             )
             if "discovery" in res:
                 return _discovery_result(res, extra_meta={"session_id": session_id, **res})
@@ -629,6 +646,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         steps: list[dict[str, Any]],
         revision: int | None = None,
         auto_discover: bool = False,
+        intent: str | None = None,
+        confirm: bool = False,
     ) -> CallToolResult:
         try:
             res = await mgr.act_batch(
@@ -636,6 +655,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 steps=steps,
                 revision=revision,
                 auto_discover=auto_discover,
+                intent=intent,
+                confirm=confirm,
             )
             if not res.get("ok"):
                 return CallToolResult(
@@ -685,6 +706,7 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         action: Literal["goto", "back", "list_tabs", "switch_tab", "close_tab"] = "goto",
         auto_discover: bool = False,
         tab_index: int | None = None,
+        intent: str | None = None,
     ) -> CallToolResult:
         try:
             res = await mgr.navigate(
@@ -693,6 +715,7 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 action=action,
                 auto_discover=auto_discover,
                 tab_index=tab_index,
+                intent=intent,
             )
             if "discovery" in res:
                 return _discovery_result(res, extra_meta={"session_id": session_id, **res})
@@ -721,10 +744,11 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         x: int | None = None,
         y: int | None = None,
         auto_discover: bool = False,
+        intent: str | None = None,
     ) -> CallToolResult:
         try:
             res = await mgr.scroll(
-                session_id=session_id, dy=dy, dx=dx, x=x, y=y, auto_discover=auto_discover
+                session_id=session_id, dy=dy, dx=dx, x=x, y=y, auto_discover=auto_discover, intent=intent
             )
             if "discovery" in res:
                 return _discovery_result(res, extra_meta={"session_id": session_id, **res})
@@ -752,10 +776,18 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         keys: list[str] | None = None,
         delay_ms: int = 15,
         auto_discover: bool = False,
+        intent: str | None = None,
+        confirm: bool = False,
     ) -> CallToolResult:
         try:
             res = await mgr.press_key(
-                session_id=session_id, key=key, keys=keys, delay_ms=delay_ms, auto_discover=auto_discover
+                session_id=session_id,
+                key=key,
+                keys=keys,
+                delay_ms=delay_ms,
+                auto_discover=auto_discover,
+                intent=intent,
+                confirm=confirm,
             )
             if "discovery" in res:
                 return _discovery_result(res, extra_meta={"session_id": session_id, **res})
@@ -784,10 +816,19 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         button: Literal["left", "right", "middle"] = "left",
         clicks: int = 1,
         auto_discover: bool = False,
+        intent: str | None = None,
+        confirm: bool = False,
     ) -> CallToolResult:
         try:
             res = await mgr.click_at(
-                session_id=session_id, x=x, y=y, button=button, clicks=clicks, auto_discover=auto_discover
+                session_id=session_id,
+                x=x,
+                y=y,
+                button=button,
+                clicks=clicks,
+                auto_discover=auto_discover,
+                intent=intent,
+                confirm=confirm,
             )
             if "discovery" in res:
                 return _discovery_result(res, extra_meta={"session_id": session_id, **res})
@@ -817,6 +858,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         y2: int,
         button: Literal["left", "right", "middle"] = "left",
         duration_ms: int = 250,
+        intent: str | None = None,
+        confirm: bool = False,
     ) -> CallToolResult:
         try:
             return _ok_text(
@@ -828,6 +871,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                     y2=y2,
                     button=button,
                     duration_ms=duration_ms,
+                    intent=intent,
+                    confirm=confirm,
                 )
             )
         except Exception as exc:  # noqa: BLE001
@@ -853,6 +898,8 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
         text: str,
         press_enter: bool = False,
         input_mode: Literal["unicode", "vk_scan", "clipboard"] = "unicode",
+        intent: str | None = None,
+        secret_ref: str | None = None,
     ) -> CallToolResult:
         try:
             return _ok_text(
@@ -861,12 +908,15 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                     text=text,
                     press_enter=press_enter,
                     input_mode=input_mode,
+                    intent=intent,
+                    secret_ref=secret_ref,
                 )
             )
         except Exception as exc:  # noqa: BLE001
             return _error_result(exc)
 
     _enforce_strict_tool_schemas(server)
+    verify_server_tool_schema(server)
     return server, mgr
 
 

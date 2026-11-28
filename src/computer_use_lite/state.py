@@ -88,10 +88,74 @@ def redact_value(value, *, is_secret: bool = False):
     }
 
 
+GENESIS_HASH = "0" * 64
+
+
+class AuditTamperError(ValueError):
+    """Raised when the append-only hash-chained audit ledger fails integrity verification."""
+
+
+def _canonical_audit_body(payload: dict) -> bytes:
+    clean = {k: v for k, v in payload.items() if k not in ("entry_hash", "hmac")}
+    return json.dumps(clean, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def _compute_entry_hash(payload: dict) -> str:
+    return hashlib.sha256(_canonical_audit_body(payload)).hexdigest()
+
+
+def verify_audit_chain(audit_path, *, hmac_key: bytes | None = None, strict: bool = False) -> dict:
+    """Verify monotonic sequence, prev_hash chaining, SHA-256 digests, and HMAC signatures."""
+    path = Path(audit_path)
+    if not path.exists():
+        return {"valid": True, "entries": 0, "broken_at": None, "reason": "missing"}
+    raw_lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    prev_hash = GENESIS_HASH
+    key_bytes = bytes(hmac_key) if hmac_key is not None else _EPHEMERAL_HMAC_KEY
+    key_id = hashlib.sha256(key_bytes).hexdigest()[:8]
+    for idx, line in enumerate(raw_lines, start=1):
+        try:
+            rec = json.loads(line)
+        except ValueError as exc:
+            out = {"valid": False, "entries": idx - 1, "broken_at": idx, "reason": f"invalid_json: {exc}"}
+            if strict:
+                raise AuditTamperError(out["reason"]) from exc
+            return out
+        seq = rec.get("seq")
+        if seq != idx:
+            out = {"valid": False, "entries": idx - 1, "broken_at": idx, "reason": f"seq mismatch {seq!r} != {idx}"}
+            if strict:
+                raise AuditTamperError(out["reason"])
+            return out
+        if rec.get("prev_hash") != prev_hash:
+            out = {"valid": False, "entries": idx - 1, "broken_at": idx, "reason": "prev_hash mismatch"}
+            if strict:
+                raise AuditTamperError(out["reason"])
+            return out
+        expected_hash = _compute_entry_hash(rec)
+        if not hmac.compare_digest(str(rec.get("entry_hash") or ""), expected_hash):
+            out = {"valid": False, "entries": idx - 1, "broken_at": idx, "reason": "entry_hash mismatch"}
+            if strict:
+                raise AuditTamperError(out["reason"])
+            return out
+        if rec.get("key_id") == key_id:
+            expected_hmac = hmac.new(key_bytes, expected_hash.encode("ascii"), hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(str(rec.get("hmac") or ""), expected_hmac):
+                out = {"valid": False, "entries": idx - 1, "broken_at": idx, "reason": "hmac mismatch"}
+                if strict:
+                    raise AuditTamperError(out["reason"])
+                return out
+        prev_hash = expected_hash
+    return {"valid": True, "entries": len(raw_lines), "broken_at": None, "head_hash": prev_hash}
+
+
 class TaskState:
-    def __init__(self, path=None, fsync=True):
+    def __init__(self, path=None, fsync=True, *, audit_path=None, hmac_key: bytes | None = None):
         self.path = Path(path or DEFAULT_PATH)
+        self.audit_path = Path(audit_path) if audit_path is not None else self.path.with_suffix(".audit.jsonl")
         self.fsync = bool(fsync)
+        self._hmac_key = bytes(hmac_key) if hmac_key is not None else _EPHEMERAL_HMAC_KEY
+        self._key_id = hashlib.sha256(self._hmac_key).hexdigest()[:8]
         self.data = {"task": "computer-use-lite", "revision": 0, "actions": []}
         if self.path.exists():
             try:
@@ -100,7 +164,47 @@ class TaskState:
                     self.data = loaded
             except (OSError, ValueError):
                 pass
+        self._next_seq = 1
+        self._last_hash = GENESIS_HASH
+        self._load_chain_tip()
         snapshot.ensure_min_revision(self.data.get("revision", 0))
+
+    def _load_chain_tip(self) -> None:
+        if not self.audit_path.exists():
+            return
+        try:
+            lines = [ln for ln in self.audit_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            if not lines:
+                return
+            last = json.loads(lines[-1])
+            self._next_seq = int(last.get("seq", len(lines))) + 1
+            self._last_hash = str(last.get("entry_hash") or GENESIS_HASH)
+        except Exception:
+            pass
+
+    def _append_audit_entry(self, entry: dict) -> dict:
+        self.audit_path.parent.mkdir(parents=True, exist_ok=True)
+        record = {
+            "seq": self._next_seq,
+            "prev_hash": self._last_hash,
+            "key_id": self._key_id,
+            **entry,
+        }
+        entry_hash = _compute_entry_hash(record)
+        record["entry_hash"] = entry_hash
+        record["hmac"] = hmac.new(self._hmac_key, entry_hash.encode("ascii"), hashlib.sha256).hexdigest()
+        line = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+        with open(self.audit_path, "a", encoding="utf-8") as af:
+            af.write(line)
+            af.flush()
+        self._next_seq += 1
+        self._last_hash = entry_hash
+        return record
+
+    def verify_audit_chain(self, *, strict: bool = False) -> dict:
+        """Verify integrity of this TaskState's append-only hash-chained audit ledger."""
+        with _LOCK:
+            return verify_audit_chain(self.audit_path, hmac_key=self._hmac_key, strict=strict)
 
     def save(self):
         with _LOCK:
@@ -128,6 +232,8 @@ class TaskState:
         is_secret = bool(sanitized.pop("is_secret", False))
         if raw_val is not None:
             sanitized.update(redact_value(raw_val, is_secret=is_secret))
+        elif is_secret:
+            sanitized["value_redacted"] = True
         sanitized["at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         with _LOCK:
             self.data.setdefault("actions", []).append(sanitized)
@@ -135,6 +241,7 @@ class TaskState:
             rev = sanitized.get("revision")
             if rev is not None:
                 self.data["revision"] = max(int(self.data.get("revision", 0)), int(rev))
+            self._append_audit_entry(sanitized)
         self.save()
         return sanitized
 

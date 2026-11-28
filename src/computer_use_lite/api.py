@@ -16,7 +16,7 @@
 """M5 - the three-tool interface and its compact line map."""
 import time
 
-from . import blind_gap, hover, snapshot, state
+from . import blind_gap, hover, safety_policy, snapshot, state
 from .resolver import INTERACTIVE, Resolver, StaleElementError
 
 ACTIONS = {
@@ -358,9 +358,28 @@ class Api:
         return info
 
     # -- 3. execute -------------------------------------------------------------
-    def execute_action(self, element_id, action, value=None, revision=None, clear=True):
+    def execute_action(
+        self,
+        element_id,
+        action,
+        value=None,
+        revision=None,
+        clear=True,
+        *,
+        intent: str | None = None,
+        confirm: bool = False,
+        is_secret: bool = False,
+    ):
         rec = self.resolver.get(element_id)
         expected_rev = rec["revision"] if revision is None else revision
+        eff_secret = bool(is_secret or rec.get("is_password") or state.is_sensitive_name(rec.get("name")))
+        policy = safety_policy.enforce_action_policy(
+            action,
+            target_name=rec.get("name"),
+            target_role=rec.get("role"),
+            intent=intent,
+            confirm=confirm,
+        )
         performed = False
         box = rec.get("box") or [0, 0, 0, 0]
         tx = round(float(box[0]) + float(box[2]) / 2.0, 1)
@@ -376,6 +395,10 @@ class Api:
                 fresh = [e for e in self.session.discover() if e.get("role") in INTERACTIVE]
                 occluded = self.session.is_occluded(rec) if hasattr(self.session, "is_occluded") else False
                 match = self.resolver.assert_fresh(element_id, fresh, expected_rev, occluded=occluded)
+            two_route_verified = False
+            if policy.get("requires_two_route"):
+                safety_policy.verify_two_route_target(self.session, rec, match, tolerance=2)
+                two_route_verified = True
             mbox = match.get("box") or box
             tx = round(float(mbox[0]) + float(mbox[2]) / 2.0, 1)
             ty = round(float(mbox[1]) + float(mbox[3]) / 2.0, 1)
@@ -420,18 +443,24 @@ class Api:
             self.resolver.revision = new_rev
             rec["revision"] = new_rev
             rec["box"] = match["box"]
-            is_secret = bool(rec.get("is_password") or state.is_sensitive_name(rec.get("name")))
             after_state = {
                 "focus": state.sanitize_ui_text((after or {}).get("focus") or "", max_len=120),
                 "target_value": "[REDACTED]"
-                if is_secret
+                if eff_secret
                 else state.sanitize_ui_text((after or {}).get("target_value") or "", max_len=160),
             }
             if isinstance(after, dict) and "target_readonly" in after:
                 after_state["target_readonly"] = bool(after.get("target_readonly"))
+            delta_out = dict(result["delta"] or {})
+            if eff_secret and "target_value" in delta_out:
+                delta_out["target_value"] = {"before": "[REDACTED]", "after": "[REDACTED]"}
             self.task_state.record_action({
                 "element": element_id, "action": action, "value": value,
-                "is_secret": is_secret,
+                "is_secret": eff_secret,
+                "intent": intent,
+                "tier": policy["tier"],
+                "decision": policy["decision"],
+                "confirmed": bool(confirm),
                 "ok": True, "revision": new_rev,
                 "verified": verified, "mechanism": mechanism,
             })
@@ -440,7 +469,12 @@ class Api:
                 "mechanism": mechanism, "verified": verified,
                 "verification_scope": ver_scope,
                 "after_state": after_state,
-                "state_delta": result["delta"], "revision": new_rev,
+                "state_delta": delta_out, "revision": new_rev,
+                "safety": {
+                    "tier": policy["tier"],
+                    "decision": policy["decision"],
+                    "two_route_verified": two_route_verified,
+                },
             }
         except Exception as exc:
             _notify_cursor_outcome(self.session, ok=False, verified=False, x=tx, y=ty, reason=type(exc).__name__)
@@ -449,7 +483,11 @@ class Api:
                 self.resolver.revision = new_rev
             self.task_state.record_action({
                 "element": element_id, "action": action, "value": value,
-                "is_secret": bool(rec.get("is_password") or state.is_sensitive_name(rec.get("name"))),
+                "is_secret": eff_secret,
+                "intent": intent,
+                "tier": policy["tier"],
+                "decision": policy["decision"],
+                "confirmed": bool(confirm),
                 "ok": False, "error": f"{type(exc).__name__}: {exc}",
                 "revision": self.resolver.revision,
             })
@@ -481,13 +519,19 @@ class Api:
         })
         return result
 
-    def invalidate_revision(self, action, detail=None):
+    def invalidate_revision(self, action, detail=None, *, is_secret=False, intent=None, tier=None):
         """Advance revision after freeform page/window mutation so stale IDs cannot be reused."""
         new_rev = snapshot.bump_revision()
         self.resolver.revision = new_rev
-        self.task_state.record_action({
+        rec = {
             "element": detail or "-", "action": action, "ok": True, "revision": new_rev,
-        })
+            "is_secret": bool(is_secret),
+        }
+        if intent is not None:
+            rec["intent"] = intent
+        if tier is not None:
+            rec["tier"] = tier
+        self.task_state.record_action(rec)
         return new_rev
 
 

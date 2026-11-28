@@ -300,6 +300,7 @@ class McpSupervisor:
         self._lkg_tmp: tempfile.TemporaryDirectory[str] | None = None
         self._lkg_root: Path | None = None
         self._pycache_tmp: tempfile.TemporaryDirectory[str] | None = None
+        self._pinned_child_schema_sha256: str | None = None
 
     @staticmethod
     def _id_key(req_id: Any) -> str:
@@ -448,6 +449,21 @@ class McpSupervisor:
         if is_tools_list and isinstance(msg.get("result"), dict) and isinstance(msg["result"].get("tools"), list):
             result_copy = dict(msg["result"])
             existing = [t for t in result_copy["tools"] if isinstance(t, dict) and t.get("name") != "cul_reload"]
+            try:
+                from . import safety_policy
+
+                child_digest = safety_policy.verify_tool_schema_sha256(existing)
+                if os.environ.get("CUL_PIN_INITIAL_SCHEMA", "").strip() == "1":
+                    if self._pinned_child_schema_sha256 is None:
+                        self._pinned_child_schema_sha256 = child_digest
+                    elif child_digest != self._pinned_child_schema_sha256:
+                        raise PermissionError(
+                            f"Supervisor detected MCP tool schema drift on tools/list: "
+                            f"initial {self._pinned_child_schema_sha256!r} != {child_digest!r}."
+                        )
+            except PermissionError as exc:
+                self._send_client_error(msg_id, -32603, str(exc))
+                return
             existing.append(CUL_RELOAD_TOOL_DEF)
             result_copy["tools"] = existing
             msg = {**msg, "result": result_copy}

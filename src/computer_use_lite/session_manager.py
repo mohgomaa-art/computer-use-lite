@@ -30,9 +30,10 @@ import threading
 import time
 from urllib.parse import urlparse
 
-from . import snapshot, state
+from . import safety_policy, snapshot, state
 from .api import Api
 from .browser_cdp import BrowserSession
+from .secrets_store import SecretStore
 from .takeover_guard import CursorCoordinator
 
 DesktopSession = None
@@ -179,6 +180,7 @@ def validate_navigation_url(url: str) -> str:
                         f"Blocked resolved private/loopback/link-local host {host!r} -> {addr_str!r} "
                         "(set CUL_MCP_ALLOW_PRIVATE_URLS=1 to allow private URLs)."
                     )
+    safety_policy.validate_allowed_domain(cleaned)
     return cleaned
 
 
@@ -330,7 +332,12 @@ class _SessionWorker:
 class SessionManager:
     """Thread-safe registry owning isolated browser and desktop automation sessions."""
 
-    def __init__(self, max_sessions: int = MAX_SESSIONS, idle_ttl_s: float | None = None):
+    def __init__(
+        self,
+        max_sessions: int = MAX_SESSIONS,
+        idle_ttl_s: float | None = None,
+        secret_store: SecretStore | None = None,
+    ):
         self._max_sessions = max_sessions
         if idle_ttl_s is None:
             raw_ttl = os.environ.get("CUL_SESSION_IDLE_TTL_S", "1800").strip()
@@ -339,6 +346,7 @@ class SessionManager:
             except ValueError:
                 idle_ttl_s = 1800.0
         self._idle_ttl_s = float(idle_ttl_s)
+        self._secret_store = secret_store or SecretStore()
         self._lock = threading.Lock()
         self._sessions: dict[str, _SessionWorker] = {}
         self._counter = 0
@@ -840,13 +848,17 @@ class SessionManager:
         to_x: float | None = None,
         to_y: float | None = None,
         auto_discover: bool = False,
+        intent: str | None = None,
+        confirm: bool = False,
+        secret_ref: str | None = None,
     ) -> dict:
         if action not in ("click", "type", "focus", "drag"):
             raise ValueError(f"Unsupported action {action!r}; choose click, type, focus, or drag.")
+        resolved_val, is_secret = self._secret_store.resolve_value(value, secret_ref=secret_ref)
         worker = self._get_worker(session_id)
 
         def op(sess, api: Api) -> dict:
-            eff_value: object = value
+            eff_value: object = resolved_val
             if action == "drag":
                 eff_value = {
                     "target_element_id": target_element_id,
@@ -859,6 +871,9 @@ class SessionManager:
                 value=eff_value,
                 revision=revision,
                 clear=clear,
+                intent=intent,
+                confirm=confirm,
+                is_secret=is_secret,
             )
             self._attach_tab_delta(res, sess)
             self._sync_browser_target(worker, sess)
@@ -874,18 +889,25 @@ class SessionManager:
         steps: list[dict],
         revision: int | None = None,
         auto_discover: bool = False,
+        intent: str | None = None,
+        confirm: bool = False,
     ) -> dict:
         if not isinstance(steps, list) or not steps:
             raise ValueError("steps must be a non-empty list of action objects.")
         if len(steps) > 25:
             raise ValueError("steps batch exceeds 25 operations.")
+        resolved_steps: list[dict] = []
         for idx, step in enumerate(steps):
             if not isinstance(step, dict):
                 raise ValueError(f"step[{idx}] must be an object.")
             act_name = step.get("action")
+            s_copy = dict(step)
             if act_name in ("click", "type", "focus", "drag"):
                 if not isinstance(step.get("element_id"), str) or not step["element_id"].strip():
                     raise ValueError(f"step[{idx}] action {act_name!r} requires element_id.")
+                rval, is_sec = self._secret_store.resolve_value(step.get("value"), secret_ref=step.get("secret_ref"))
+                s_copy["value"] = rval
+                s_copy["_is_secret"] = is_sec
             elif act_name == "press_key":
                 if not step.get("key") and not step.get("keys"):
                     raise ValueError(f"step[{idx}] action 'press_key' requires key or keys.")
@@ -898,13 +920,16 @@ class SessionManager:
                     f"step[{idx}] unsupported action {act_name!r}; "
                     "choose 'click', 'type', 'focus', 'drag', 'press_key', or 'wait_ms'."
                 )
+            resolved_steps.append(s_copy)
         worker = self._get_worker(session_id)
 
         def op(sess, api: Api) -> dict:
             results = []
             cur_rev = api.resolver.revision if revision is None else int(revision)
-            for idx, step in enumerate(steps):
+            for idx, step in enumerate(resolved_steps):
                 act_name = step["action"]
+                step_intent = step.get("intent") if step.get("intent") is not None else intent
+                step_confirm = bool(step.get("confirm", confirm))
                 try:
                     if act_name in ("click", "type", "focus", "drag"):
                         eff_val: object = step.get("value")
@@ -920,14 +945,28 @@ class SessionManager:
                             value=eff_val,
                             revision=cur_rev,
                             clear=bool(step.get("clear", True)),
+                            intent=step_intent,
+                            confirm=step_confirm,
+                            is_secret=bool(step.get("_is_secret", False)),
                         )
                         cur_rev = step_res["revision"]
                     elif act_name == "press_key":
+                        policy = safety_policy.enforce_action_policy(
+                            "press_key",
+                            key=step.get("key"),
+                            keys=step.get("keys"),
+                            intent=step_intent,
+                            confirm=step_confirm,
+                        )
                         if step.get("keys") is not None:
                             info = sess.press_keys(step["keys"], delay_ms=int(step.get("delay_ms", 15)))
                         else:
                             info = sess.press_key(step["key"])
-                        cur_rev = api.invalidate_revision(f"batch:{act_name}")
+                        cur_rev = api.invalidate_revision(
+                            f"batch:{act_name}",
+                            intent=step_intent,
+                            tier=policy["tier"],
+                        )
                         step_res = {"ok": True, "action": act_name, **info, "revision": cur_rev}
                     else:
                         ms = max(0, min(int(step.get("ms", 0)), 10000))
@@ -938,7 +977,7 @@ class SessionManager:
                     return {
                         "ok": False,
                         "completed": len(results),
-                        "total": len(steps),
+                        "total": len(resolved_steps),
                         "failed_index": idx,
                         "error_type": type(exc).__name__,
                         "error": str(exc),
@@ -948,7 +987,7 @@ class SessionManager:
             payload = {
                 "ok": True,
                 "completed": len(results),
-                "total": len(steps),
+                "total": len(resolved_steps),
                 "results": results,
                 "revision": api.resolver.revision,
             }
@@ -978,6 +1017,7 @@ class SessionManager:
         action: str = "goto",
         auto_discover: bool = False,
         tab_index: int | None = None,
+        intent: str | None = None,
     ) -> dict:
         if action not in ("goto", "back", "list_tabs", "switch_tab", "close_tab"):
             raise ValueError(
@@ -987,6 +1027,8 @@ class SessionManager:
         if worker.kind != "browser":
             raise ValueError("navigate() is only supported on browser sessions.")
         safe_url = validate_navigation_url(url) if action == "goto" else None
+        if action != "list_tabs":
+            safety_policy.enforce_action_policy("navigate", target_name=safe_url or action, intent=intent)
 
         def op(sess: BrowserSession, api: Api) -> dict:
             if action == "list_tabs":
@@ -1034,12 +1076,14 @@ class SessionManager:
         x: int | None = None,
         y: int | None = None,
         auto_discover: bool = False,
+        intent: str | None = None,
     ) -> dict:
+        safety_policy.enforce_action_policy("scroll", intent=intent)
         worker = self._get_worker(session_id)
 
         def op(sess, api: Api) -> dict:
             info = sess.scroll(dx=int(dx), dy=int(dy), x=x, y=y)
-            new_rev = api.invalidate_revision("scroll", detail=f"{dx},{dy}")
+            new_rev = api.invalidate_revision("scroll", detail=f"{dx},{dy}", intent=intent)
             res = {"ok": True, **info, "revision": new_rev}
             if auto_discover:
                 res["discovery"] = self._discover_inside_worker(api, worker=worker)
@@ -1054,21 +1098,28 @@ class SessionManager:
         keys: list[str] | None = None,
         delay_ms: int = 15,
         auto_discover: bool = False,
+        intent: str | None = None,
+        confirm: bool = False,
     ) -> dict:
         if (key is None) == (keys is None):
             raise ValueError("Specify either key (str) or keys (non-empty list[str]), not both or neither.")
         if isinstance(delay_ms, bool):
             raise ValueError("delay_ms must be an integer")
         bounded_delay_ms = max(0, min(int(delay_ms), 500))
+        policy = safety_policy.enforce_action_policy("press_key", key=key, keys=keys, intent=intent, confirm=confirm)
         worker = self._get_worker(session_id)
 
         def op(sess, api: Api) -> dict:
             if keys is not None:
                 info = sess.press_keys(keys, delay_ms=bounded_delay_ms)
-                new_rev = api.invalidate_revision("press_keys", detail=f"n={info.get('count', len(keys))}")
+                new_rev = api.invalidate_revision(
+                    "press_keys", detail=f"n={info.get('count', len(keys))}", intent=intent, tier=policy["tier"]
+                )
             else:
                 info = sess.press_key(key)
-                new_rev = api.invalidate_revision("press_key", detail=info.get("key"))
+                new_rev = api.invalidate_revision(
+                    "press_key", detail=info.get("key"), intent=intent, tier=policy["tier"]
+                )
             res = {"ok": True, **info, "revision": new_rev}
             self._attach_tab_delta(res, sess)
             self._sync_browser_target(worker, sess)
@@ -1091,12 +1142,15 @@ class SessionManager:
         button: str = "left",
         clicks: int = 1,
         auto_discover: bool = False,
+        intent: str | None = None,
+        confirm: bool = False,
     ) -> dict:
+        policy = safety_policy.enforce_action_policy("click_at", target_name=f"{x},{y}", intent=intent, confirm=confirm)
         worker = self._get_worker(session_id)
 
         def op(sess, api: Api) -> dict:
             info = sess.click_coordinate(int(x), int(y), button=button, clicks=int(clicks))
-            new_rev = api.invalidate_revision("click_at", detail=f"{x},{y}")
+            new_rev = api.invalidate_revision("click_at", detail=f"{x},{y}", intent=intent, tier=policy["tier"])
             res = {"ok": True, **info, "revision": new_rev}
             self._attach_tab_delta(res, sess)
             self._sync_browser_target(worker, sess)
@@ -1115,14 +1169,19 @@ class SessionManager:
         y2: int,
         button: str = "left",
         duration_ms: int = 250,
+        intent: str | None = None,
+        confirm: bool = False,
     ) -> dict:
+        policy = safety_policy.enforce_action_policy("drag", intent=intent, confirm=confirm)
         worker = self._get_worker(session_id)
 
         def op(sess, api: Api) -> dict:
             info = sess.drag_coordinate(
                 int(x1), int(y1), int(x2), int(y2), button=button, duration_ms=int(duration_ms)
             )
-            new_rev = api.invalidate_revision("drag_at", detail=f"{x1},{y1}->{x2},{y2}")
+            new_rev = api.invalidate_revision(
+                "drag_at", detail=f"{x1},{y1}->{x2},{y2}", intent=intent, tier=policy["tier"]
+            )
             res = {"ok": True, **info, "revision": new_rev}
             self._attach_tab_delta(res, sess)
             self._sync_browser_target(worker, sess)
@@ -1136,13 +1195,34 @@ class SessionManager:
         text: str,
         press_enter: bool = False,
         input_mode: str = "unicode",
+        intent: str | None = None,
+        secret_ref: str | None = None,
     ) -> dict:
+        resolved_text, is_secret = self._secret_store.resolve_value(text, secret_ref=secret_ref)
+        policy = safety_policy.enforce_action_policy(
+            "type_text",
+            target_name="secret_ref" if is_secret else None,
+            intent=intent,
+        )
         worker = self._get_worker(session_id)
 
         def op(sess, api: Api) -> dict:
-            info = sess.type_text(text, press_enter=press_enter, input_mode=input_mode)
-            new_rev = api.invalidate_revision("type_text", detail=f"len={len(text)}")
-            res = {"ok": True, **info, "revision": new_rev}
+            actual_text = str(resolved_text or "")
+            info = sess.type_text(actual_text, press_enter=press_enter, input_mode=input_mode)
+            new_rev = api.invalidate_revision(
+                "type_text",
+                detail="secret_ref" if is_secret else f"len={len(actual_text)}",
+                is_secret=is_secret,
+                intent=intent,
+                tier=policy["tier"],
+            )
+            safe_info = dict(info)
+            if is_secret:
+                for k in list(safe_info.keys()):
+                    if isinstance(safe_info[k], str) and actual_text and actual_text in safe_info[k]:
+                        safe_info[k] = "[REDACTED]"
+                safe_info["secret_redacted"] = True
+            res = {"ok": True, **safe_info, "revision": new_rev}
             self._attach_tab_delta(res, sess)
             self._sync_browser_target(worker, sess)
             return res

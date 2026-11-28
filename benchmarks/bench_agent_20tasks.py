@@ -248,7 +248,13 @@ def _run_cul_oracle(spec, api, session, http_srv, runtime_dir, max_steps=8):
                         rec = next((r for r in api.resolver.records if target in (r.get("name") or "")), None)
                     if rec is None:
                         raise LookupError(f"{spec['id']}: target {target!r} not discovered")
-                    api.execute_action(rec["id"], kind, val)
+                    api.execute_action(
+                        rec["id"],
+                        kind,
+                        val,
+                        intent=f"oracle:{spec['id']}",
+                        confirm=True,
+                    )
                     engine_ms += (time.perf_counter() - t1) * 1000.0
             ok = _evaluate_task(spec, http_srv, page=session.page)
             if spec.get("secret"):
