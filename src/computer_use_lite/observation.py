@@ -342,11 +342,16 @@ def compose_observation(
         active_tracker = ObservationTracker()
         api.observation_tracker = active_tracker
     integrity = active_tracker.record(revision=rev, origin=origin, page_state_hash=page_hash)
-    return {
+    crawler = getattr(api, "crawler", None)
+    prefetch_info = crawler.hints_snapshot(base_url=sonar.get("url") or "") if crawler is not None else None
+    out = {
         "sonar": sonar,
         "page_state_hash": page_hash,
         "integrity": integrity,
     }
+    if prefetch_info is not None:
+        out["prefetch"] = prefetch_info
+    return out
 
 
 def observe(

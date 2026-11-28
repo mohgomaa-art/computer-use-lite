@@ -32,7 +32,7 @@ DEFAULT_LINE_MAP_CAP = 60
 class Api:
     """discover_interactables / inspect_element / execute_action over one session."""
 
-    def __init__(self, session, state_path=None, crops_dir=None, state_fsync=True):
+    def __init__(self, session, state_path=None, crops_dir=None, state_fsync=True, crawler=None):
         self.session = session
         self.resolver = Resolver()
         self.task_state = state.TaskState(state_path, fsync=state_fsync)
@@ -44,6 +44,8 @@ class Api:
         self.observation_tracker = observation.ObservationTracker()
         self._last_obs_integrity = None
         self._last_sonar = None
+        self.crawler = crawler
+        self._last_prefetch = None
 
     # -- 1. discovery -----------------------------------------------------------
     @staticmethod
@@ -82,6 +84,15 @@ class Api:
                     region["crop_error"] = str(exc)
         if ground_blind and self.regions:
             self.ground_blind_regions(parser=parser, render_som=True)
+        if self.crawler is not None:
+            try:
+                self.crawler.schedule_for_session(
+                    self.session,
+                    revision=revision,
+                    audit_fn=lambda ev: self.task_state.append_event(ev),
+                )
+            except Exception:
+                pass
         obs_bundle = observation.compose_observation(
             self,
             self.session,
@@ -92,8 +103,15 @@ class Api:
         )
         self._last_obs_integrity = obs_bundle["integrity"]
         self._last_sonar = obs_bundle["sonar"]
+        self._last_prefetch = obs_bundle.get("prefetch")
         try:
-            self.task_state.append_event({"action": "observation_chain", **obs_bundle["integrity"]})
+            obs_ev = {"action": "observation_chain", **obs_bundle["integrity"]}
+            if isinstance(self._last_prefetch, dict):
+                obs_ev["prefetch_stats"] = {
+                    k: self._last_prefetch.get(k)
+                    for k in ("prefetched_count", "total_requests", "total_bytes", "cache_hits", "cache_misses", "hit_rate")
+                }
+            self.task_state.append_event(obs_ev)
         except Exception:
             pass
         current_lines = {r["id"]: self._format_record_line(r) for r in records}
@@ -129,6 +147,8 @@ class Api:
             "sonar": obs_bundle["sonar"],
             "integrity": obs_bundle["integrity"],
         }
+        if self._last_prefetch is not None:
+            self.last_stats["prefetch"] = self._last_prefetch
         return text
 
     def find(self, query: str, role: str | None = None, max_results: int = 20, refresh: bool = False):
@@ -314,6 +334,12 @@ class Api:
                 serr = state.sanitize_ui_text(err, max_len=200)
                 if serr:
                     head += f"\nSONAR_VALIDATION:[UNTRUSTED_UI_TEXT] {serr} [/UNTRUSTED_UI_TEXT]"
+        if self._last_prefetch and self._last_prefetch.get("likely_next_pages"):
+            for hint in (self._last_prefetch.get("likely_next_pages") or [])[:3]:
+                hpath = state.sanitize_ui_text(hint.get("path") or "", max_len=80)
+                htitle = state.sanitize_ui_text(hint.get("title") or "", max_len=60)
+                hexcerpt = state.sanitize_ui_text(hint.get("excerpt") or "", max_len=70)
+                head += f"\nLIKELY_NEXT:[UNTRUSTED_UI_TEXT] {hpath} | {htitle} :: {hexcerpt} [/UNTRUSTED_UI_TEXT]"
         return head
 
     def _append_mark_lines(self, lines: list[str]) -> None:
