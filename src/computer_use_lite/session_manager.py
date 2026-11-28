@@ -24,7 +24,7 @@ import sys
 import threading
 import time
 
-from . import safe_replay, safety_policy, snapshot, state
+from . import js_runner, passive_crawler, safe_replay, safety_policy, snapshot, state
 from .api import Api
 from .browser_cdp import BrowserSession
 from .network_policy import _NAT64_NETWORKS, _is_disallowed_ip, validate_navigation_url
@@ -65,6 +65,10 @@ class SessionManager:
         secret_store: SecretStore | None = None,
         replay_store: safe_replay.ReplayStore | None = None,
         enable_replay: bool | None = None,
+        enable_crawler: bool | None = None,
+        crawler_config: passive_crawler.CrawlerConfig | None = None,
+        enable_js_query: bool | None = None,
+        enable_run_js: bool | None = None,
     ):
         self._max_sessions = max_sessions
         if idle_ttl_s is None:
@@ -78,6 +82,11 @@ class SessionManager:
         self._replay_store = replay_store
         self._replay_enabled = safe_replay.is_replay_enabled() if enable_replay is None else bool(enable_replay)
         self._replay_traces: dict[str, list[dict]] = {}
+        self._crawler_enabled = passive_crawler.is_crawler_enabled() if enable_crawler is None else bool(enable_crawler)
+        self._crawler_config = crawler_config
+        self._crawlers: dict[str, passive_crawler.PassiveCrawler] = {}
+        self._js_query_enabled = js_runner.is_js_query_enabled() if enable_js_query is None else bool(enable_js_query)
+        self._run_js_enabled = js_runner.is_run_js_enabled() if enable_run_js is None else bool(enable_run_js)
         self._lock = threading.Lock()
         self._sessions: dict[str, _SessionWorker] = {}
         self._counter = 0
@@ -234,8 +243,21 @@ class SessionManager:
         except Exception:
             pass
 
+    def _ensure_worker_crawler(self, worker: _SessionWorker | None, api: Api | None = None) -> passive_crawler.PassiveCrawler | None:
+        if not self._crawler_enabled or worker is None or getattr(worker, "kind", "") != "browser":
+            return None
+        with self._lock:
+            crawler = self._crawlers.get(worker.session_id)
+            if crawler is None:
+                crawler = passive_crawler.PassiveCrawler(self._crawler_config)
+                self._crawlers[worker.session_id] = crawler
+        if api is not None and getattr(api, "crawler", None) is None:
+            api.crawler = crawler
+        return crawler
+
     async def _call_worker_with_recovery(self, worker: _SessionWorker, fn, *, timeout: float = 30.0):
         def wrapped(sess, api: Api):
+            self._ensure_worker_crawler(worker, api=api)
             try:
                 return fn(sess, api)
             except Exception as exc:
@@ -274,6 +296,8 @@ class SessionManager:
         detect_density_gap: bool = False,
         worker: _SessionWorker | None = None,
     ) -> dict:
+        if worker is not None:
+            self._ensure_worker_crawler(worker, api=api)
         line_map = api.discover_interactables(
             export_crops=export_crops,
             max_elements=max_elements,
@@ -353,12 +377,17 @@ class SessionManager:
             if active:
                 sess.set_cursor_busy(False)
 
-    @staticmethod
-    def _sync_browser_target(worker: _SessionWorker, sess) -> None:
+    def _sync_browser_target(self, worker: _SessionWorker, sess) -> None:
         pg = getattr(sess, "page", None)
         if pg is not None:
             try:
-                worker.target_summary = pg.url
+                cur_url = pg.url
+                prev_url = getattr(worker, "target_summary", None)
+                worker.target_summary = cur_url
+                if self._crawler_enabled and getattr(worker, "kind", "") == "browser":
+                    crawler = self._ensure_worker_crawler(worker)
+                    if crawler is not None and cur_url and cur_url != prev_url:
+                        crawler.record_navigation(cur_url)
             except Exception:
                 pass
         if hasattr(sess, "tabs"):
@@ -442,6 +471,9 @@ class SessionManager:
         worker = await asyncio.to_thread(lambda: _SessionWorker(sid, "browser", safe_url, factory))
 
         def post_open(sess: BrowserSession, api: Api) -> dict:
+            crawler = self._ensure_worker_crawler(worker, api=api)
+            if crawler is not None:
+                crawler.mark_initial_url()
             self._sync_browser_target(worker, sess)
             payload = {
                 "session_id": sid,
@@ -454,7 +486,7 @@ class SessionManager:
             }
             if auto_discover:
                 payload["discovery"] = self._with_busy_cursor(
-                    sess, lambda: self._discover_inside_worker(api)
+                    sess, lambda: self._discover_inside_worker(api, worker=worker)
                 )
                 self._sync_browser_target(worker, sess)
             return payload
@@ -697,10 +729,69 @@ class SessionManager:
 
         return await self._call_worker_with_recovery(worker, op, timeout=60.0)
 
+    async def js_query(
+        self,
+        session_id: str | None = None,
+        code: str = "",
+        intent: str | None = None,
+    ) -> dict:
+        """Tier 1 opt-in read-only JS query API (CUL_ENABLE_JS_QUERY=1)."""
+        if not self._js_query_enabled:
+            raise PermissionError(
+                "js_query is opt-in (default OFF). Set CUL_ENABLE_JS_QUERY=1 at server/manager startup."
+            )
+        worker = self._resolve_worker(session_id, tool_name="js_query")
+        if worker.kind != "browser":
+            raise ValueError("js_query() requires an active browser session.")
+
+        def op(sess, api: Api) -> dict:
+            return js_runner.run_js_query_sync(
+                sess=sess,
+                api=api,
+                session_id=worker.session_id,
+                code=code,
+                intent=intent,
+            )
+
+        return await self._call_worker_with_recovery(worker, op, timeout=15.0)
+
+    async def run_js(
+        self,
+        session_id: str | None = None,
+        code: str = "",
+        confirm: bool = False,
+        intent: str | None = None,
+    ) -> dict:
+        """Tier 2 opt-in arbitrary JS execution (CUL_ENABLE_RUN_JS=1; confirm-gated unless provably read-only)."""
+        if not self._run_js_enabled:
+            raise PermissionError(
+                "run_js is opt-in (default OFF). Set CUL_ENABLE_RUN_JS=1 at server/manager startup."
+            )
+        worker = self._resolve_worker(session_id, tool_name="run_js")
+        if worker.kind != "browser":
+            raise ValueError("run_js() requires an active browser session.")
+
+        def op(sess, api: Api) -> dict:
+            res = js_runner.run_js_sync(
+                sess=sess,
+                api=api,
+                session_id=worker.session_id,
+                code=code,
+                confirm=confirm,
+                intent=intent,
+            )
+            self._sync_browser_target(worker, sess)
+            return res
+
+        return await self._call_worker_with_recovery(worker, op, timeout=20.0)
+
     async def close_session(self, session_id: str) -> dict:
         with self._lock:
             worker = self._sessions.pop(session_id, None)
             self._replay_traces.pop(session_id, None)
+            crawler = self._crawlers.pop(session_id, None)
+        if crawler is not None:
+            crawler.close()
         if worker is None:
             raise SessionNotFoundError(f"Unknown session_id {session_id!r}")
         self._audit_event(
@@ -725,6 +816,13 @@ class SessionManager:
             workers = list(self._sessions.values())
             self._sessions.clear()
             self._replay_traces.clear()
+            crawlers = list(self._crawlers.values())
+            self._crawlers.clear()
+        for crawler in crawlers:
+            try:
+                crawler.close()
+            except Exception:
+                pass
         for worker in workers:
             try:
                 worker.close(timeout=5.0)

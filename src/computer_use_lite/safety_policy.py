@@ -37,6 +37,7 @@ DECISION_BLOCK = "block"
 
 _READ_ACTIONS = frozenset(
     {
+        "read",
         "discover",
         "find",
         "wait_for",
@@ -48,6 +49,7 @@ _READ_ACTIONS = frozenset(
         "list_desktop_windows",
         "read_page",
         "ground_region",
+        "js_query",
     }
 )
 
@@ -87,9 +89,12 @@ def classify_action(
     intent: str | None = None,
     key: str | None = None,
     keys: list[str] | None = None,
+    snippet_classification: str | None = None,
 ) -> str:
     """Classify a UI action into read, reversible_write, or irreversible_mutation."""
     act_norm = str(action or "").strip().lower()
+    if act_norm == "run_js":
+        return TIER_READ if snippet_classification == "read_only" else TIER_IRREVERSIBLE
     if act_norm in _READ_ACTIONS:
         return TIER_READ
     target_parts = " ".join(
@@ -117,8 +122,10 @@ def evaluate_action(
     mode: str | None = None,
     key: str | None = None,
     keys: list[str] | None = None,
+    snippet_classification: str | None = None,
 ) -> dict[str, Any]:
     """Evaluate action policy tier and return an allow/confirm/block governance decision."""
+    act_norm = str(action or "").strip().lower()
     tier = classify_action(
         action,
         target_name=target_name,
@@ -126,9 +133,11 @@ def evaluate_action(
         intent=intent,
         key=key,
         keys=keys,
+        snippet_classification=snippet_classification,
     )
     eff_mode = resolve_safety_mode(mode)
     clean_intent = str(intent or "").strip()
+    needs_two_route = tier == TIER_IRREVERSIBLE and act_norm != "run_js"
 
     if tier == TIER_READ:
         return {
@@ -143,7 +152,7 @@ def evaluate_action(
             "tier": tier,
             "decision": DECISION_BLOCK,
             "requires_confirmation": False,
-            "requires_two_route": tier == TIER_IRREVERSIBLE,
+            "requires_two_route": needs_two_route,
             "reason": "CUL_SAFETY_MODE=strict requires a non-empty intent for mutating actions.",
         }
     if tier == TIER_IRREVERSIBLE and not confirm:
@@ -151,14 +160,14 @@ def evaluate_action(
             "tier": tier,
             "decision": DECISION_CONFIRM,
             "requires_confirmation": True,
-            "requires_two_route": True,
-            "reason": "Irreversible mutation requires explicit confirm=True and two-route target verification.",
+            "requires_two_route": needs_two_route,
+            "reason": "Irreversible mutation requires explicit confirm=True and verification.",
         }
     return {
         "tier": tier,
         "decision": DECISION_ALLOW,
         "requires_confirmation": False,
-        "requires_two_route": tier == TIER_IRREVERSIBLE,
+        "requires_two_route": needs_two_route,
         "reason": "confirmed" if tier == TIER_IRREVERSIBLE else "reversible",
     }
 
@@ -173,6 +182,7 @@ def enforce_action_policy(
     mode: str | None = None,
     key: str | None = None,
     keys: list[str] | None = None,
+    snippet_classification: str | None = None,
 ) -> dict[str, Any]:
     """Enforce SafetyPolicy governance and raise PermissionError on block/unconfirmed mutation."""
     res = evaluate_action(
@@ -184,6 +194,7 @@ def enforce_action_policy(
         mode=mode,
         key=key,
         keys=keys,
+        snippet_classification=snippet_classification,
     )
     if res["decision"] == DECISION_CONFIRM:
         raise PermissionError(

@@ -27,7 +27,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.stdio import stdio_server
 from mcp.types import CallToolResult, ToolAnnotations
 
-from . import safe_replay, safety_policy
+from . import js_runner, safe_replay, safety_policy
 from .mcp_responses import (
     _StrictArgModelBase,
     _StrictFuncMetadata,
@@ -874,6 +874,58 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
                 ),
                 discovery_meta={"session_id": session_id} if session_id else None,
                 action_mode=True,
+            )
+
+    if js_runner.is_js_query_enabled():
+        @server.tool(
+            name="js_query",
+            description=(
+                "Tier 1 opt-in read-only JS query API (CUL_ENABLE_JS_QUERY=1). Enforces static + runtime "
+                "read-only guards, passes SafetyPolicy + hash-chained audit; opt-in, audited, not policy-proof."
+            ),
+            annotations=ToolAnnotations(
+                title="Read-Only JS Query",
+                readOnlyHint=True,
+                destructiveHint=False,
+                idempotentHint=True,
+                openWorldHint=False,
+            ),
+        )
+        async def js_query_tool(
+            code: str,
+            session_id: str | None = None,
+            intent: str | None = None,
+        ) -> CallToolResult:
+            return await _dispatch_tool(
+                mgr.js_query(session_id=session_id, code=code, intent=intent),
+                action_mode=False,
+            )
+
+    if js_runner.is_run_js_enabled():
+        @server.tool(
+            name="run_js",
+            description=(
+                "Tier 2 opt-in arbitrary page-context JS execution (CUL_ENABLE_RUN_JS=1). Enforces SafetyPolicy "
+                "(confirm=True required when not provably read-only) with SHA-256 + redacted audit; "
+                "opt-in, audited, not policy-proof."
+            ),
+            annotations=ToolAnnotations(
+                title="Gated JS Execution",
+                readOnlyHint=False,
+                destructiveHint=True,
+                idempotentHint=False,
+                openWorldHint=True,
+            ),
+        )
+        async def run_js_tool(
+            code: str,
+            session_id: str | None = None,
+            confirm: bool = False,
+            intent: str | None = None,
+        ) -> CallToolResult:
+            return await _dispatch_tool(
+                mgr.run_js(session_id=session_id, code=code, confirm=confirm, intent=intent),
+                action_mode=False,
             )
 
     _enforce_strict_tool_schemas(server)
