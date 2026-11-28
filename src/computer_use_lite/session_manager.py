@@ -55,6 +55,12 @@ MAX_SESSIONS = 16
 MAX_INLINE_BLIND_IMAGES = 4
 
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+_MCP_DISPATCH_ACTIVE: ContextVar[bool] = ContextVar("_cul_mcp_dispatch_active", default=False)
+
+
 class SessionManager:
     """Thread-safe registry owning isolated browser and desktop automation sessions."""
 
@@ -281,6 +287,80 @@ class SessionManager:
                     pass
             raise
 
+    def _ensure_delivery_state(self) -> None:
+        import threading
+        import weakref
+
+        if not hasattr(self, "_weakref_mod"):
+            self._weakref_mod = weakref
+        if not hasattr(self, "_delivery_lock"):
+            self._delivery_lock = threading.Lock()
+        if not hasattr(self, "_agent_epoch"):
+            self._agent_epoch = 0
+        if not hasattr(self, "_active_agent_session_ref"):
+            self._active_agent_session_ref = None
+        if not hasattr(self, "_active_agent_session_strong"):
+            self._active_agent_session_strong = None
+        if not hasattr(self, "_delivered_image_hashes"):
+            self._delivered_image_hashes = {}
+
+    def reset_agent_delivery(self) -> None:
+        """Clear per-agent delivered image state while preserving runtime worker hashes."""
+        self._ensure_delivery_state()
+        with self._delivery_lock:
+            self._agent_epoch += 1
+            self._delivered_image_hashes.clear()
+            self._active_agent_session_ref = None
+            self._active_agent_session_strong = None
+
+    @contextmanager
+    def mcp_dispatch_scope(self, session_token=None):
+        """Mark an active MCP tool dispatch so image delivery tracks per-client delivery."""
+        if session_token is not None:
+            self.sync_agent_session(session_token)
+        token = _MCP_DISPATCH_ACTIVE.set(True)
+        try:
+            yield
+        finally:
+            _MCP_DISPATCH_ACTIVE.reset(token)
+
+    def sync_agent_session(self, session_token) -> bool:
+        """Reset image delivery tracking when a new MCP ServerSession attaches."""
+        if session_token is None:
+            return False
+        self._ensure_delivery_state()
+        with self._delivery_lock:
+            cur = (
+                self._active_agent_session_ref()
+                if self._active_agent_session_ref is not None
+                else self._active_agent_session_strong
+            )
+            if cur is session_token:
+                return False
+            self._agent_epoch += 1
+            self._delivered_image_hashes.clear()
+            self._active_agent_session_ref = None
+            self._active_agent_session_strong = None
+            try:
+                self._active_agent_session_ref = self._weakref_mod.ref(session_token)
+            except TypeError:
+                self._active_agent_session_strong = session_token
+            return True
+
+    def _has_active_agent_session(self) -> bool:
+        self._ensure_delivery_state()
+        with self._delivery_lock:
+            if self._active_agent_session_ref is not None:
+                return self._active_agent_session_ref() is not None
+            return self._active_agent_session_strong is not None
+
+    def _should_deliver_to_agent(self, deliver_to_agent: bool | None) -> bool:
+        if deliver_to_agent is not None:
+            return bool(deliver_to_agent)
+        if self._has_active_agent_session() and not _MCP_DISPATCH_ACTIVE.get():
+            return False
+        return True
+
     def _discover_inside_worker(
         self,
         api: Api,
@@ -295,7 +375,12 @@ class SessionManager:
         ground_blind: bool = False,
         detect_density_gap: bool = False,
         worker: _SessionWorker | None = None,
+        deliver_to_agent: bool | None = None,
     ) -> dict:
+        self._ensure_delivery_state()
+        effective_deliver = self._should_deliver_to_agent(deliver_to_agent)
+        with self._delivery_lock:
+            start_epoch = self._agent_epoch
         if worker is not None:
             self._ensure_worker_crawler(worker, api=api)
         line_map = api.discover_interactables(
@@ -326,14 +411,21 @@ class SessionManager:
                         "png_bytes": raw,
                     })
         stats = dict(api.last_stats)
-        if skip_unchanged_images and worker is not None:
-            if image_hashes and worker.last_image_hashes == image_hashes:
-                images = []
-                stats["images_unchanged"] = True
-            else:
-                worker.last_image_hashes = image_hashes if image_hashes else None
-        elif image_hashes and worker is not None:
-            worker.last_image_hashes = image_hashes
+        if include_blind_images and worker is not None:
+            # Always maintain runtime crop cache separately from agent delivery state.
+            worker.last_image_hashes = list(image_hashes) if image_hashes else None
+            sid = getattr(worker, "session_id", None)
+            if sid is not None:
+                with self._delivery_lock:
+                    prev = self._delivered_image_hashes.get(sid)
+                    if skip_unchanged_images and image_hashes and prev == (self._agent_epoch, image_hashes):
+                        images = []
+                        stats["images_unchanged"] = True
+                    elif effective_deliver and self._agent_epoch == start_epoch:
+                        if image_hashes:
+                            self._delivered_image_hashes[sid] = (start_epoch, list(image_hashes))
+                        else:
+                            self._delivered_image_hashes.pop(sid, None)
         return {
             "line_map": line_map,
             "stats": stats,
@@ -790,6 +882,9 @@ class SessionManager:
             worker = self._sessions.pop(session_id, None)
             self._replay_traces.pop(session_id, None)
             crawler = self._crawlers.pop(session_id, None)
+        if hasattr(self, "_delivery_lock"):
+            with self._delivery_lock:
+                self._delivered_image_hashes.pop(session_id, None)
         if crawler is not None:
             crawler.close()
         if worker is None:
@@ -818,6 +913,11 @@ class SessionManager:
             self._replay_traces.clear()
             crawlers = list(self._crawlers.values())
             self._crawlers.clear()
+        if hasattr(self, "_delivery_lock"):
+            with self._delivery_lock:
+                self._delivered_image_hashes.clear()
+                self._active_agent_session_ref = None
+                self._active_agent_session_strong = None
         for crawler in crawlers:
             try:
                 crawler.close()

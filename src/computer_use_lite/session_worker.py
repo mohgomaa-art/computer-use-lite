@@ -143,12 +143,19 @@ class _SessionWorker:
         self.last_used_at = time.monotonic()
 
     def submit_future(self, fn) -> Future:
+        import contextvars
+
         self.touch()
         fut: Future = Future()
+        ctx = contextvars.copy_context()
+
+        def _run_with_ctx(sess, api):
+            return ctx.run(fn, sess, api)
+
         with self._cv:
             if self._closed or self._stop_flag:
                 raise SessionNotFoundError(f"Session {self.session_id!r} is closed")
-            self._queue.append((fn, fut))
+            self._queue.append((_run_with_ctx, fut))
             self._cv.notify_all()
         return fut
 

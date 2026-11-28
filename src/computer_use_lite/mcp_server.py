@@ -73,9 +73,11 @@ def verify_server_tool_schema(server: FastMCP, *, expected: str | None = None) -
 def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, SessionManager]:
     """Construct the FastMCP server and bind it cleanly to one SessionManager."""
     mgr = manager or SessionManager()
+    mgr.reset_agent_delivery()
 
     @asynccontextmanager
     async def lifespan(_app: FastMCP):
+        mgr.reset_agent_delivery()
         try:
             yield mgr
         finally:
@@ -930,6 +932,21 @@ def build_server(manager: SessionManager | None = None) -> tuple[FastMCP, Sessio
 
     _enforce_strict_tool_schemas(server)
     verify_server_tool_schema(server)
+    _orig_tm_call_tool = server._tool_manager.call_tool
+
+    async def _tracked_call_tool(name, arguments, context=None, convert_result=True):
+        session_token = None
+        if context is not None and getattr(context, "_request_context", None) is not None:
+            session_token = getattr(context._request_context, "session", None)
+        if session_token is None:
+            try:
+                session_token = getattr(server._mcp_server.request_context, "session", None)
+            except LookupError:
+                session_token = None
+        with mgr.mcp_dispatch_scope(session_token):
+            return await _orig_tm_call_tool(name, arguments, context=context, convert_result=convert_result)
+
+    server._tool_manager.call_tool = _tracked_call_tool  # type: ignore[method-assign]
     return server, mgr
 
 
