@@ -1,6 +1,6 @@
 ---
 name: computer-use-lite
-description: Drive Chromium CDP browsers and Windows UIA desktop apps via computer-use-lite's 17 core MCP tools (open_browser, list_desktop_windows, open_desktop, close_session, list_sessions, find, wait_for, inspect, act, act_batch, hover, navigate, drag_at, type_text, scroll, press_key, click_at; plus cul_reload when supervised, optional 5 verbs via CUL_ENABLE_VERBS=1, and optional legacy discover via CUL_EXPOSE_LEGACY_DISCOVER=1) or Python API (Api, BrowserSession, DesktopSession, SessionManager). Use for REV:N element maps, batched navigation-safe actions, multi-tab or drag flows, mid-session MCP supervisor reloads, blind-region crops, and recovering from StaleElementError, AmbiguousSession, ForegroundMismatch, PermissionDenied, or user_interrupted.
+description: Drive Chromium CDP browsers and Windows UIA desktop apps via computer-use-lite's 17 core MCP tools (open_browser, list_desktop_windows, open_desktop, close_session, list_sessions, find, wait_for, inspect, act, act_batch, hover, navigate, drag_at, type_text, scroll, press_key, click_at; plus cul_reload when supervised, optional 5 verbs via CUL_ENABLE_VERBS=1, optional replay_memory via CUL_ENABLE_REPLAY=1, and optional legacy discover via CUL_EXPOSE_LEGACY_DISCOVER=1) or Python API (Api, BrowserSession, DesktopSession, SessionManager). Use for REV:N element maps, batched navigation-safe actions, multi-tab or drag flows, mid-session MCP supervisor reloads, blind-region crops, and recovering from StaleElementError, AmbiguousSession, ForegroundMismatch, PermissionDenied, or user_interrupted.
 license: Apache-2.0
 compatibility: Python 3.10+, Playwright Chromium. Desktop UIA needs Windows 10/11; Browser MCP runs cross-platform (verified Linux/WSL2).
 ---
@@ -10,8 +10,8 @@ compatibility: Python 3.10+, Playwright Chromium. Desktop UIA needs Windows 10/1
 Read the compact `REV:N` element map, batch independent UI actions, verify outcomes from dual `[JSON, REV:N]` tool responses.
 
 Load details on demand:
-- **17 core MCP tools (`18` supervised with `cul_reload`), opt-in verbs (`CUL_ENABLE_VERBS=1`), schemas, env gates, error JSON, LKG rollback**: `references/mcp_tools.md`
-- **Python API (`Api`, `BrowserSession`, `DesktopSession`, `SessionManager`), boundaries, pytest/benchmarks**: `references/python_api_and_safety.md`
+- **17 core MCP tools (`18` supervised with `cul_reload`), opt-in verbs (`CUL_ENABLE_VERBS=1`), opt-in replay (`CUL_ENABLE_REPLAY=1`), schemas, env gates, error JSON, LKG rollback**: `references/mcp_tools.md`
+- **Python API (`Api`, `BrowserSession`, `DesktopSession`, `SessionManager`, `observation`, `safe_replay`), boundaries, pytest/benchmarks**: `references/python_api_and_safety.md`
 
 ## Loop
 

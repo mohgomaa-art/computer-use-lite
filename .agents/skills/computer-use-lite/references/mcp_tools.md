@@ -1,6 +1,6 @@
 # Computer Use Lite MCP Tool Reference
 
-Reference schema and runtime guardrails for `computer_use_lite.supervisor` (`computer-use-lite-mcp-supervised`, `18` default tools, default Windows MCP installer mode) and `computer_use_lite.mcp_server` (`computer-use-lite-mcp`, `17` default core tools). Optional env flags expose `CUL_EXPOSE_LEGACY_DISCOVER=1` (`+1` `discover`) and `CUL_ENABLE_VERBS=1` (`+5` parameterized workflow verbs). All defaults, clamps, and behaviors trace directly to inspected server code (`v0.2.0a0+`).
+Reference schema and runtime guardrails for `computer_use_lite.supervisor` (`computer-use-lite-mcp-supervised`, `18` default tools, default Windows MCP installer mode) and `computer_use_lite.mcp_server` (`computer-use-lite-mcp`, `17` default core tools). Optional env flags expose `CUL_EXPOSE_LEGACY_DISCOVER=1` (`+1` `discover`), `CUL_ENABLE_VERBS=1` (`+5` parameterized workflow verbs), and `CUL_ENABLE_REPLAY=1` (`+1` `replay_memory`). All defaults, clamps, and behaviors trace directly to inspected server code (`v0.2.0a0+`).
 
 ---
 
@@ -51,8 +51,14 @@ Reference schema and runtime guardrails for `computer_use_lite.supervisor` (`com
 | `login` | `credential_ref: str`, `password_element_id: str`, `submit_element_id: str`, `session_id: str \| None = None`, `username: str \| None = None`, `username_element_id: str \| None = None`, `clear: bool = True`, `auto_discover: bool = True`, `intent: str \| None = None` | Requires `secret://` `credential_ref`, verifies sensitive password target before typing, redacts secret hashes, clicks submit, checks URL/DOM delta, and logs `verb:login`. |
 | `search` | `query: str`, `input_element_id: str`, `session_id: str \| None = None`, `submit_element_id: str \| None = None`, `press_enter: bool = True`, `clear: bool = True`, `auto_discover: bool = True`, `intent: str \| None = None` | Bounded query (`1..500` chars), fills + submits via button or `Enter`, verifies delta, logs `verb:search`, returns `[JSON, REV:N]`. |
 | `prepare_checkout` | `fields: list[dict]`, `session_id: str \| None = None`, `auto_discover: bool = True`, `intent: str \| None = None` | Reversible checkout preparation (`<= 20` steps); refuses any irreversible control before execution. |
-| `review_checkout` | `submit_element_id: str`, `session_id: str \| None = None`, `summary_element_ids: list[str] \| None = None`, `intent: str \| None = None` | Read-only step emitting `[UNTRUSTED_UI_TEXT]` order summary + single-use HMAC-signed `review_token` bound to `(session_id, revision, url, target_element_id, summary_sha256)`. |
+| `review_checkout` | `submit_element_id: str`, `session_id: str \| None = None`, `summary_element_ids: list[str] \| None = None`, `intent: str \| None = None` | Read-only step emitting `[UNTRUSTED_UI_TEXT]` order summary (falling back to bounded `read_page` text when `summary_element_ids` yields empty snippets) + single-use HMAC-signed `review_token` bound to `(session_id, revision, url, target_element_id, summary_sha256)`. |
 | `submit_order` | `target_element_id: str`, `review_token: str`, `session_id: str \| None = None`, `confirm: bool = False`, `intent: str \| None = None` | Strictly irreversible: fails closed unless `confirm=True` AND valid unconsumed `review_token` matches live `(session_id, revision, url, target)` AND `verify_two_route_target` passes. |
+
+### Optional Safe Replay Tool (`CUL_ENABLE_REPLAY=1`, default OFF)
+
+| Tool | Schema Parameters & Defaults | Safety & Verification Contract |
+| :--- | :--- | :--- |
+| `replay_memory` | `action: "list" \| "delete" \| "clear" \| "replay" \| "save" = "list"`, `workflow_key: str \| None = None`, `entry_id: str \| None = None`, `origin: str \| None = None`, `session_id: str \| None = None`, `confirm_step_index: int \| None = None`, `confirm: bool = False`, `intent: str \| None = None` | Registered statically at startup only when `CUL_ENABLE_REPLAY=1`. Strictly scoped by normalized `origin`, keyed by semantic `(role, name, frame_scope)` targets (zero CSS/XPath), redacts secrets (`secret://` ref only), executes every step through `SafetyPolicy` + hash-chained audit (`replay=True`), never stores or replays `confirm=True` (pauses cleanly at irreversible steps with `confirmation_required=true` + refreshed `REV:N`), and falls back on semantic drift (`replay_fallback`). Store location overrides via `CUL_REPLAY_STORE_PATH`. |
 
 ---
 
@@ -92,5 +98,7 @@ Failed tool calls return `CallToolResult(isError=True)` with JSON in `content[0]
    - `validate_desktop_target`: blocks terminals, password managers, credential UIs, and admin tools unless `CUL_DESKTOP_ALLOW_SENSITIVE=1` or allowed in `CUL_DESKTOP_ALLOW_PROCESSES`.
 4. **Session Caps & Ephemeral Storage**:
    - `MAX_SESSIONS = 16`, idle session reaping via `CUL_SESSION_IDLE_TTL_S` (default `1800`s when at capacity), and `MAX_INLINE_BLIND_IMAGES = 4`.
-5. **Full Privacy Redaction**:
+5. **Unified Observation Integrity & Conservative Pre-Parsing (`observation.py`)**:
+   - `Api.discover_interactables()` composes unified full-catalog elements + read-only sonar signals (`alerts`, `validation_errors`, emitted only when present) + monotonic hash-chained integrity records (`obs_seq`, `obs_hash`, `prev_obs_hash`, `page_state_hash`, compact `OBS:<seq>:<hash8>` header tag) logged into `TaskState` (`verify_observation_chain`), while `prune_page_text` / `filter_catalog_elements` drop decorative/hidden/zero-size noise without stripping confirmations, errors, totals, or alerts.
+6. **Full Privacy Redaction**:
    - `inspect()` emits `"[REDACTED]"` on password/sensitive controls; `desktop_uia.signature(..., is_secret=True)` and `TaskState.record_action()` key secret hashes with `_EPHEMERAL_HMAC_KEY` (`hmac:<hex>`) rather than unsalted hashes or plaintext.
