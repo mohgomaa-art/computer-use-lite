@@ -359,6 +359,15 @@ async def review_checkout(
             snippets.append(
                 f"[UNTRUSTED_UI_TEXT] {state.sanitize_ui_text(api.last_page_text, max_len=400)} [/UNTRUSTED_UI_TEXT]"
             )
+        if not snippets and hasattr(api, "read_page"):
+            try:
+                page_txt = str((api.read_page(max_chars=600) or {}).get("text") or "").strip()
+                if page_txt:
+                    snippets.append(
+                        f"[UNTRUSTED_UI_TEXT] {state.sanitize_ui_text(page_txt, max_len=400)} [/UNTRUSTED_UI_TEXT]"
+                    )
+            except Exception:
+                pass
 
         target_name = state.sanitize_ui_text(live_rec.get("name") or "", max_len=80)
         summary_blob = json.dumps(
