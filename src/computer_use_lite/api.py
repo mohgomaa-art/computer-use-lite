@@ -16,7 +16,7 @@
 """M5 - the three-tool interface and its compact line map."""
 import time
 
-from . import blind_gap, grounding, hover, safety_policy, snapshot, state
+from . import blind_gap, grounding, hover, observation, safety_policy, snapshot, state
 from .resolver import INTERACTIVE, Resolver, StaleElementError
 
 ACTIONS = {
@@ -41,6 +41,9 @@ class Api:
         self.marks = {}
         self.last_stats = {}
         self._last_emitted_lines = {}
+        self.observation_tracker = observation.ObservationTracker()
+        self._last_obs_integrity = None
+        self._last_sonar = None
 
     # -- 1. discovery -----------------------------------------------------------
     @staticmethod
@@ -59,7 +62,8 @@ class Api:
             raise ValueError(f"Unsupported discover mode {mode!r}; choose 'full' or 'diff'")
         t0 = time.perf_counter()
         self.marks = {}
-        elements = [e for e in self.session.discover() if e.get("role") in INTERACTIVE]
+        raw_elements = [e for e in self.session.discover() if e.get("role") in INTERACTIVE]
+        elements = observation.filter_catalog_elements(raw_elements)
         revision = snapshot.bump_revision()
         viewport = self.session.bounds()
         records = self.resolver.merge(elements, viewport, revision)
@@ -78,6 +82,20 @@ class Api:
                     region["crop_error"] = str(exc)
         if ground_blind and self.regions:
             self.ground_blind_regions(parser=parser, render_som=True)
+        obs_bundle = observation.compose_observation(
+            self,
+            self.session,
+            tracker=self.observation_tracker,
+            records=records,
+            regions=self.regions,
+            revision=revision,
+        )
+        self._last_obs_integrity = obs_bundle["integrity"]
+        self._last_sonar = obs_bundle["sonar"]
+        try:
+            self.task_state.append_event({"action": "observation_chain", **obs_bundle["integrity"]})
+        except Exception:
+            pass
         current_lines = {r["id"]: self._format_record_line(r) for r in records}
         if mode == "diff" and self._last_emitted_lines:
             text = self.line_map_diff(
@@ -96,6 +114,8 @@ class Api:
         self.last_stats = {
             "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
             "elements": len(records),
+            "raw_elements": len(raw_elements),
+            "filtered_out": max(0, len(raw_elements) - len(elements)),
             "blind_regions": len(self.regions),
             "marks": len(self.marks),
             "chars": len(text),
@@ -105,6 +125,9 @@ class Api:
             "revision": revision,
             "viewport": viewport,
             "mode": mode,
+            "page_state_hash": obs_bundle["page_state_hash"],
+            "sonar": obs_bundle["sonar"],
+            "integrity": obs_bundle["integrity"],
         }
         return text
 
@@ -231,9 +254,21 @@ class Api:
         """Return compact bounded untrusted static text from the active browser or desktop view."""
         bounded = max(80, min(int(max_chars), 8000))
         if hasattr(self.session, "read_page"):
-            return self.session.read_page(max_chars=bounded)
+            raw_res = dict(self.session.read_page(max_chars=bounded) or {})
+            txt = observation.prune_page_text(str(raw_res.get("text") or ""), max_len=bounded)
+            raw_res.update({
+                "text": txt,
+                "chars": len(txt),
+                "utf8_bytes": len(txt.encode("utf-8")),
+                "tokens_est": round(len(txt) / 4, 1),
+            })
+            raw_res.setdefault(
+                "tokens_note",
+                "ASCII len(text)/4 estimate; non-Latin scripts may require more tokens.",
+            )
+            return raw_res
         sig = self.session.signature()
-        txt = state.sanitize_ui_text(sig.get("text") or "", max_len=bounded)
+        txt = observation.prune_page_text(sig.get("text") or "", max_len=bounded)
         return {
             "text": txt,
             "chars": len(txt),
@@ -243,12 +278,20 @@ class Api:
         }
 
     def _format_head(self, *, extra_flags: str = "") -> str:
+        obs_tag = ""
+        if self._last_obs_integrity:
+            seq = self._last_obs_integrity.get("obs_seq")
+            ohash = str(self._last_obs_integrity.get("obs_hash") or "")[:8]
+            if seq is not None and ohash:
+                obs_tag = f" | OBS:{seq}:{ohash}"
         head = (
             f"REV:{self.resolver.revision} | WIN:{_window_name(self.session)} | "
             f"ELEMENTS:{len(self.resolver.records)} | BLIND_REGIONS:{len(self.regions)}"
+            + obs_tag
             + extra_flags
         )
         alerts = getattr(self.session, "dialog_alerts", None) or []
+        seen_alerts: set[str] = set()
         if alerts:
             safe_alerts = [
                 state.sanitize_ui_text(msg, max_len=240)
@@ -256,10 +299,21 @@ class Api:
                 if str(msg).strip()
             ]
             if safe_alerts:
+                seen_alerts.update(safe_alerts)
                 head += "\n" + "\n".join(
                     f"DIALOG_ALERT:[UNTRUSTED_UI_TEXT] {msg} [/UNTRUSTED_UI_TEXT]"
                     for msg in safe_alerts
                 )
+        if self._last_sonar:
+            for msg in self._last_sonar.get("alerts") or []:
+                smsg = state.sanitize_ui_text(msg, max_len=240)
+                if smsg and smsg not in seen_alerts:
+                    seen_alerts.add(smsg)
+                    head += f"\nSONAR_ALERT:[UNTRUSTED_UI_TEXT] {smsg} [/UNTRUSTED_UI_TEXT]"
+            for err in self._last_sonar.get("validation_errors") or []:
+                serr = state.sanitize_ui_text(err, max_len=200)
+                if serr:
+                    head += f"\nSONAR_VALIDATION:[UNTRUSTED_UI_TEXT] {serr} [/UNTRUSTED_UI_TEXT]"
         return head
 
     def _append_mark_lines(self, lines: list[str]) -> None:
@@ -382,6 +436,19 @@ class Api:
             info["options"] = clean_opts
         return info
 
+    @staticmethod
+    def _clean_extra_audit(extra_audit: dict | None) -> dict:
+        if not isinstance(extra_audit, dict):
+            return {}
+        reserved = {"value", "is_secret", "ok", "confirmed", "tier", "decision", "element", "action", "revision"}
+        out = {}
+        for key, val in extra_audit.items():
+            if key in reserved:
+                continue
+            if isinstance(val, (str, int, float, bool)) or val is None:
+                out[key] = val
+        return out
+
     # -- 3. execute -------------------------------------------------------------
     def execute_action(
         self,
@@ -394,6 +461,7 @@ class Api:
         intent: str | None = None,
         confirm: bool = False,
         is_secret: bool = False,
+        extra_audit: dict | None = None,
     ):
         rec = self.resolver.get(element_id)
         expected_rev = rec["revision"] if revision is None else revision
@@ -405,6 +473,7 @@ class Api:
             intent=intent,
             confirm=confirm,
         )
+        safe_extra = self._clean_extra_audit(extra_audit)
         performed = False
         box = rec.get("box") or [0, 0, 0, 0]
         tx = round(float(box[0]) + float(box[2]) / 2.0, 1)
@@ -480,6 +549,7 @@ class Api:
             if eff_secret and "target_value" in delta_out:
                 delta_out["target_value"] = {"before": "[REDACTED]", "after": "[REDACTED]"}
             self.task_state.record_action({
+                **safe_extra,
                 "element": element_id, "action": action, "value": value,
                 "is_secret": eff_secret,
                 "intent": intent,
@@ -507,6 +577,7 @@ class Api:
                 new_rev = snapshot.bump_revision()
                 self.resolver.revision = new_rev
             self.task_state.record_action({
+                **safe_extra,
                 "element": element_id, "action": action, "value": value,
                 "is_secret": eff_secret,
                 "intent": intent,
@@ -544,11 +615,12 @@ class Api:
         })
         return result
 
-    def invalidate_revision(self, action, detail=None, *, is_secret=False, intent=None, tier=None):
+    def invalidate_revision(self, action, detail=None, *, is_secret=False, intent=None, tier=None, extra_audit: dict | None = None):
         """Advance revision after freeform page/window mutation so stale IDs cannot be reused."""
         new_rev = snapshot.bump_revision()
         self.resolver.revision = new_rev
         rec = {
+            **self._clean_extra_audit(extra_audit),
             "element": detail or "-", "action": action, "ok": True, "revision": new_rev,
             "is_secret": bool(is_secret),
         }
